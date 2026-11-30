@@ -110,15 +110,25 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     e.addChart(pres.charts.LINE, ev.filas.map((f) => ({ name: corta(f.nombre, 28), labels: ev.cols.map((c) => c.etiqueta), values: f.serie })), {
       x: 0.3, y: 1.15, w: 6.1, h: 3.95, chartColors: paleta.slice(0, ev.filas.length), lineSize: 2.5, lineDataSymbolSize: 7,
       showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', dataLabelFontSize: muchas ? 6.5 : 8, dataLabelFontFace: FONT, dataLabelColor: C.navy, displayBlanksAs: "gap",
-      showLegend: true, legendPos: "b", legendFontSize: 9, legendFontFace: FONT, legendColor: C.navy,
+      showLegend: false,
       catAxisLabelFontSize: muchas ? 7 : 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris, catAxisLabelRotate: muchas ? 270 : 0,
       valAxisLabelFontSize: 9, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 20,
       valGridLine: { color: "E2E6E5", size: 0.75 }, catGridLine: { style: "none" },
     });
-    const rows = [[th("Dimensión"), th("Prom.", "center"), th("vs ant.", "center")]];
-    ev.filas.forEach((f) => rows.push([tc(corta(f.nombre, 24), { bold: true, fontSize: 9 }), tc(`${f.prom}%`, { align: "center", bold: true, color: colorDim(f.prom) }), tc(flecha(f.delta), { align: "center", bold: true, color: colorFlecha(f.delta), fontSize: 9 })]));
-    e.addTable(rows, { x: 6.5, y: 1.3, w: 3.1, colW: [1.6, 0.7, 0.8], rowH: 0.34, border: borde, valign: "middle" });
-    T(e, "Cada punto es el promedio de esa dimensión en la fecha de medición. «vs ant.»: puntos porcentuales frente a un periodo de igual largo previo.", { x: 6.5, y: 4.4, w: 3.1, h: 0.7, fontSize: 8, color: C.gris, valign: "top" });
+    // Un anillo por dimensión: promedio del periodo con el nombre completo y el cambio frente al periodo anterior.
+    const nF = ev.filas.length, cols = nF === 1 ? 1 : 2, filasG = Math.ceil(nF / cols);
+    const gx = 6.55, gw = 3.15, cw = gw / cols, ch = Math.min(1.5, 3.7 / filasG), dia = Math.max(0.5, Math.min(1.0, ch - 0.5));
+    ev.filas.forEach((f, k) => {
+      const cx = gx + (k % cols) * cw, cy = 1.2 + Math.floor(k / cols) * ch, col = colorDim(f.prom);
+      const v = Math.max(0, Math.min(100, Number(f.prom) || 0));
+      e.addChart(pres.charts.DOUGHNUT, [{ name: f.nombre, labels: ["Promedio", "Brecha"], values: [v, 100 - v] }], {
+        x: cx + (cw - dia) / 2, y: cy, w: dia, h: dia, holeSize: 72, chartColors: [col, "E6EBEA"], showLegend: false, showLabel: false, showValue: false, showPercent: false, showTitle: false, dataBorder: { pt: 0, color: "FFFFFF" },
+      });
+      T(e, `${f.prom}%`, { x: cx + (cw - dia) / 2, y: cy, w: dia, h: dia, fontSize: dia > 0.8 ? 9.5 : 8, bold: true, color: col, align: "center", valign: "middle" });
+      T(e, [{ text: "● ", options: { color: paleta[k % paleta.length] } }, { text: f.nombre, options: { color: C.navy } }], { x: cx + 0.05, y: cy + dia + 0.03, w: cw - 0.1, h: 0.4, fontSize: 7.5, bold: true, align: "center", valign: "top" });
+      if (f.delta !== null && f.delta !== undefined) T(e, `${flecha(f.delta)} pts vs anterior`, { x: cx + 0.05, y: cy + dia + 0.43, w: cw - 0.1, h: 0.15, fontSize: 6.5, color: colorFlecha(f.delta), align: "center", valign: "top" });
+    });
+    T(e, "El anillo es el promedio de la dimensión en el periodo. Cada punto del gráfico es su promedio en la fecha de medición.", { x: 6.55, y: 4.75, w: 3.15, h: 0.4, fontSize: 7, color: C.gris, valign: "top" });
   }
 
   // ── Pareto de preguntas por brecha (todas) + resultado general ──

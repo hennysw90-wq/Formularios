@@ -89,6 +89,20 @@ function graficoSvg(series, o) {
   return s + "</svg>";
 }
 
+function anilloSvg(series, o) {
+  const vals = series[0].values, tot = vals.reduce((a, b) => a + b, 0) || 1, cols = o.chartColors || [];
+  const W = o.w * PX, H = o.h * PX, r = Math.min(W, H) / 2, ri = r * ((o.holeSize || 60) / 100), cx = W / 2, cy = H / 2;
+  let a0 = -Math.PI / 2, s = `<svg style="position:absolute;left:${o.x}in;top:${o.y}in" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  vals.forEach((v, k) => {
+    if (v <= 0) return;
+    const a1 = a0 + (v / tot) * Math.PI * 2 - (v / tot >= 0.9999 ? 0.0001 : 0), big = a1 - a0 > Math.PI ? 1 : 0;
+    const P = (rad, a) => `${cx + rad * Math.cos(a)},${cy + rad * Math.sin(a)}`;
+    s += `<path d="M${P(r, a0)} A${r},${r} 0 ${big} 1 ${P(r, a1)} L${P(ri, a1)} A${ri},${ri} 0 ${big} 0 ${P(ri, a0)} Z" fill="${hex(cols[k] || "CCCCCC")}"/>`;
+    a0 += (v / tot) * Math.PI * 2;
+  });
+  return s + "</svg>";
+}
+
 class Lamina {
   constructor(pres, maestro) {
     this.partes = [];
@@ -119,7 +133,7 @@ class Lamina {
     this.partes.push(`<div style="position:absolute;left:${o.x}in;top:${o.y}in;width:${o.w}in;height:${o.h}in;display:flex;flex-direction:column;justify-content:${VALINEA[o.valign] || "flex-start"};text-align:${ALINEA[o.align] || "left"};padding:${m}in;box-sizing:border-box;font-size:${o.fontSize || 12}pt;${o.bold ? "font-weight:700;" : ""}color:${hex(o.color || "000000")};${o.charSpacing ? `letter-spacing:${o.charSpacing / 100}em;` : ""}line-height:1.2;${rot}overflow:hidden">${textoHtml(texto, base)}</div>`);
   }
   addImage(o) { this.partes.push(`<img src="${o.data}" style="position:absolute;left:${o.x}in;top:${o.y}in;width:${o.w}in;height:${o.h}in">`); }
-  addChart(_tipo, series, o) { this.partes.push(graficoSvg(series, o)); }
+  addChart(tipo, series, o) { this.partes.push(tipo === "doughnut" ? anilloSvg(series, o) : graficoSvg(series, o)); }
   addTable(filas, o) {
     const b = o.border || {};
     const borde = `${b.pt || 0.75}pt solid ${hex(b.color || "DADFDE")}`;
@@ -147,7 +161,7 @@ export class PresHtml {
     this.maestros = {};
     this.contador = 0;
     this.shapes = { RECTANGLE: "rect", LINE: "line", OVAL: "ellipse", ROUNDED_RECTANGLE: "roundRect" };
-    this.charts = { LINE: "line" };
+    this.charts = { LINE: "line", DOUGHNUT: "doughnut" };
   }
   defineSlideMaster(m) { this.maestros[m.title] = m; }
   addSlide(o) {
