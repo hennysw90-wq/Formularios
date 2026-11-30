@@ -167,28 +167,11 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
   const num = { ...td, textAlign: "center", whiteSpace: "nowrap" };
 
   // Imprime en una ventana aparte para que el informe se reparta bien en varias hojas.
-  function imprimir() {
-    const el = document.getElementById("informe-ejecutivo");
-    if (!el) return;
-    const w = window.open("", "_blank");
-    if (!w) return window.print();
-    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe ejecutivo · ${formularioNombre || "Todos los formularios"} · ${periodo}</title>
-<style>
-  @page { size: A4; margin: 14mm; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #2C2C2A; margin: 0; }
-  table { width: 100%; border-collapse: collapse; }
-  thead { display: table-header-group; }
-  tr { break-inside: avoid; page-break-inside: avoid; }
-  h2 { margin: 2px 0; }
-  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-</style></head><body>${el.innerHTML}</body></html>`);
-    w.document.close();
-    w.focus();
-    setTimeout(() => { w.print(); }, 300);
-  }
-
-  async function ppt() {
+  async function ppt(formato = "pptx") {
     if (!datosRef.current) return;
+    // El PDF se abre en una ventana propia: se abre ya, en el clic, para que el navegador no la bloquee.
+    const ventana = formato === "pdf" ? window.open("", "_blank") : null;
+    if (formato === "pdf" && !ventana) return window.alert("El navegador bloqueó la ventana del PDF. Permite las ventanas emergentes e inténtalo de nuevo.");
     setExportando(true);
     try {
       const { exportarPpt } = await import("./informePpt.js");
@@ -200,10 +183,13 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         datos: datosRef.current,
         logoUrl: logoLomasBayas,
         logoOemsUrl: logoOems,
-        nombreArchivo: `Informe-ejecutivo-${desde}_${hasta}.pptx`,
+        nombreArchivo: `Informe-${desde}_${hasta}.${formato === "pdf" ? "pdf" : "pptx"}`,
+        formato,
+        ventana,
       });
     } catch (e) {
-      window.alert(`No se pudo generar el PowerPoint (${e.message || e}).`);
+      if (ventana) ventana.close();
+      window.alert(`No se pudo generar el ${formato === "pdf" ? "PDF" : "PowerPoint"} (${e.message || e}).`);
     } finally {
       setExportando(false);
     }
@@ -263,8 +249,8 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         </div>
         <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
           <button type="button" style={chip} disabled={!filas.length} onClick={csv}>⬇ CSV</button>
-          <button type="button" style={chip} disabled={exportando || !rangoValido} onClick={ppt}>{exportando ? "Generando…" : "📊 PowerPoint"}</button>
-          <button type="button" style={{ ...chip, background: "var(--verde, #009899)", color: "#fff", borderColor: "var(--verde, #009899)" }} disabled={!filas.length} onClick={imprimir}>🖨 Imprimir / PDF</button>
+          <button type="button" style={chip} disabled={exportando || !rangoValido} onClick={() => ppt("pptx")}>{exportando ? "Generando…" : "📊 PowerPoint"}</button>
+          <button type="button" style={{ ...chip, background: "var(--verde, #009899)", color: "#fff", borderColor: "var(--verde, #009899)" }} disabled={exportando || !rangoValido} onClick={() => ppt("pdf")} title="Abre las láminas y el diálogo de impresión: elige «Guardar como PDF»">📄 PDF</button>
         </div>
       </div>
 

@@ -16,11 +16,11 @@ async function dataUrl(url) {
   } catch { return null; }
 }
 
-export async function exportarPpt({ formulario, periodo, filtros = "", cump, datos, logoUrl, logoOemsUrl, nombreArchivo }) {
-  const { default: Pptx } = await import("pptxgenjs");
+export async function exportarPpt({ formulario, periodo, filtros = "", cump, datos, logoUrl, logoOemsUrl, nombreArchivo, formato = "pptx", ventana = null }) {
+  const Pptx = formato === "pdf" ? (await import("./informePdf.js")).PresHtml : (await import("pptxgenjs")).default;
   const logo = logoUrl ? await dataUrl(logoUrl) : null;
   const logoOems = logoOemsUrl ? await dataUrl(logoOemsUrl) : null;
-  const pres = new Pptx();
+  const pres = formato === "pdf" ? new Pptx(ventana) : new Pptx();
   pres.layout = "LAYOUT_16x9"; // 10 x 5.625 pulgadas
   pres.title = formulario;
   pres.company = "Lomas Bayas";
