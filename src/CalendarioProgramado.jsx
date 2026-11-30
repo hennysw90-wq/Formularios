@@ -21,7 +21,7 @@ const iniciales = (n) => String(n || "").trim().split(/\s+/).slice(0, 2).map((x)
 const btn = { border: "1px solid var(--borde, #D3D1C7)", background: "#fff", borderRadius: 8, padding: "6px 11px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const ddmm = (f) => String(f || "").split("-").reverse().slice(0, 2).join("-");
 
-export default function CalendarioProgramado({ asignacion, evals, usuario = null, onGuardar = null, formularioNombre = "", onAnclar = null, pedirAnclaje = false, patioDe = null }) {
+export default function CalendarioProgramado({ asignacion, evals, usuario = null, onGuardar = null, onCambiarSoloDia = null, formularioNombre = "", onAnclar = null, pedirAnclaje = false, patioDe = null }) {
   const hoy = hoyLocalISO();
   const [modalClave, pedirClave] = useConfirmarConClave(usuario);
   const [editando, setEditando] = useState(false);
@@ -190,6 +190,12 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
           ))}
         </div>
         {programada && <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={soloPendientes} onChange={(e) => setSoloPendientes(e.target.checked)} /> Ocultar las hechas</label>}
+        {programada && onCambiarSoloDia && !editando && (
+          <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", background: "#fff", border: "1px solid #D3D1C7", borderRadius: 8, padding: "5px 10px" }} title="Con desfase, quien no hizo su día puede ingresarlo después y se cuenta en la fecha que le tocaba">
+            <input type="checkbox" checked={asignacion.soloDiaProgramado === false} onChange={(e) => onCambiarSoloDia(!e.target.checked)} />
+            Permitir ingresar con desfase
+          </label>
+        )}
         <span style={{ flex: 1 }} />
         {onAnclar && !editando && (
           asignacion.anclarCalendario
