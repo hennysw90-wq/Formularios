@@ -254,9 +254,9 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
 
   // Tarjetas con los comentarios de las personas (se reparten en las láminas que hagan falta)
   const tarjetas = (titulo, sub, items, color, campos) => {
-    const CHARS = 165, LH = 0.13;
+    const CHARS = 150, LH = 0.14;
     const hdr = (it) => (it.criterio ? 0.4 : 0.22);
-    const alto = (it) => { const lineas = campos(it).reduce((n, [et, t]) => n + Math.max(1, Math.ceil((et.length + 2 + t.length) / CHARS)), 0); return hdr(it) + lineas * LH + 0.14; };
+    const alto = (it) => { const lineas = campos(it).reduce((n, [et, t]) => n + String(t || "").split("\n").reduce((m, par, k) => m + Math.max(1, Math.ceil(((k === 0 ? et.length + 2 : 0) + par.length) / CHARS)), 0), 0); return hdr(it) + lineas * LH + 0.14; };
     const paginas = []; let act = [], usado = 0;
     items.forEach((it) => { const h = alto(it); if (act.length && usado + h > 3.8) { paginas.push(act); act = []; usado = 0; } act.push({ it, h }); usado += h; });
     if (act.length) paginas.push(act);
