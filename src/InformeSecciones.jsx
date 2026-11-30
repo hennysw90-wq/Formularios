@@ -99,9 +99,11 @@ function Pareto({ datos, general }) {
         <text x={ml + 4} y={yA(80) - 4} fontSize="10" fill="#D65511" fontWeight="700">80 %</text>
         {barras.map((c, i) => (
           <g key={c.clave}>
-            <rect x={ml + bw * i + bw * 0.14} y={yB(c.brecha)} width={bw * 0.72} height={Math.max(1, yB(0) - yB(c.brecha))} fill={c.critico ? "#C0392B" : i <= corte ? "#00A5A2" : "#B7C2C0"} rx="2" />
+            <rect x={ml + bw * i + bw * 0.14} y={yB(c.brecha)} width={bw * 0.72} height={Math.max(1, yB(0) - yB(c.brecha))} fill={c.urgente ? "#C0392B" : i <= corte ? "#00A5A2" : "#B7C2C0"} rx="2" />
             {(() => {
-              const alto = yB(0) - yB(c.brecha), fs = bw < 22 ? 8.5 : 10, cx = ml + bw * i + bw / 2;
+              const alto = yB(0) - yB(c.brecha), tope_fs = bw < 22 ? 8.5 : 10, cx = ml + bw * i + bw / 2;
+              // Si el nombre no cabe, se achica la letra (hasta 6); solo si aun así no cabe se corta.
+              const fs = Math.max(6, Math.min(tope_fs, (alto - 8) / (c.nombre.length * 0.56)));
               const maxCar = Math.floor((alto - 8) / (fs * 0.56));
               if (maxCar < 4) return null;
               const t = c.nombre.length > maxCar ? `${c.nombre.slice(0, maxCar - 1).trim()}…` : c.nombre;
@@ -129,7 +131,7 @@ function Pareto({ datos, general }) {
             {barras.map((c, i) => (
               <tr key={c.clave}>
                 <td style={{ ...td, fontWeight: 800 }}>{i + 1}</td>
-                <td style={{ ...td, fontWeight: 700, color: c.critico ? "#C0392B" : undefined }}>{c.clave}{c.critico ? <span style={{ fontSize: 11.5 }}> · crítico</span> : null}</td>
+                <td style={{ ...td, fontWeight: 700, color: c.urgente ? "#C0392B" : undefined }}>{c.clave}{c.critico ? <span style={{ fontSize: 11.5, color: c.urgente ? "#C0392B" : "#5F5E5A" }}> · crítico</span> : null}</td>
                 <td style={td}>{c.bloque}</td>
                 <td style={{ ...num, color: colorP(c.cumplimiento) }}>{c.cumplimiento}%</td>
                 <td style={{ ...num, fontWeight: 800, color: "#993c1d" }}>{c.brecha} pts</td>
@@ -142,7 +144,7 @@ function Pareto({ datos, general }) {
           </tbody>
         </table>
       </div>
-      <p style={nota}>Evolución: logro de la pregunta en cada medición (fecha, o semana si hay muchas). Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Barras rojas: preguntas críticas. Línea: % acumulado. Se muestran todas las preguntas con brecha ({datos.length}). «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
+      <p style={nota}>Evolución: logro de la pregunta en cada medición (fecha, o semana si hay muchas). Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Barras rojas: preguntas críticas con logro de 50 % o menos. Línea: % acumulado. Se muestran todas las preguntas con brecha ({datos.length}). «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
     </>
   );
 }
@@ -191,7 +193,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
       lideresPorCriterio.set(kc, s);
     })));
     return porCriterio(evRango)
-      .map((c) => ({ ...c, brecha: Math.round((100 - c.cumplimiento) * 10) / 10, nombre: String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, lideres: (lideresPorCriterio.get(c.clave) || new Set()).size, delta: antes.has(c.clave) ? Math.round((c.cumplimiento - antes.get(c.clave)) * 10) / 10 : null, serie: cumpSemana.map((m) => (m.has(c.clave) ? m.get(c.clave) : null)), semanas }))
+      .map((c) => ({ ...c, brecha: Math.round((100 - c.cumplimiento) * 10) / 10, nombre: String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, lideres: (lideresPorCriterio.get(c.clave) || new Set()).size, delta: antes.has(c.clave) ? Math.round((c.cumplimiento - antes.get(c.clave)) * 10) / 10 : null, serie: cumpSemana.map((m) => (m.has(c.clave) ? m.get(c.clave) : null)), semanas, urgente: !!c.critico && c.cumplimiento <= 50 }))
       .filter((c) => c.brecha > 0)
       .sort((a, b) => b.brecha - a.brecha || b.n - a.n)
       .map((c, _i, arr) => ({ ...c, _tot: arr.reduce((t, x) => t + x.brecha, 0) }))
@@ -236,34 +238,46 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
 
   // ── Oportunidades de mejora y fortalezas ───────────────────────────
   const opor = useMemo(() => {
-    // «C3» → «C3 · Tablero KPI actualizado» según el formulario de esa evaluación.
+    // Se hace el match con el Pareto: oportunidades = las preguntas que explican el 80 % de la brecha;
+    // fortalezas = las 5 preguntas mejor evaluadas.
+    const corte = (() => { const i = brechas.findIndex((c) => c.acum >= 80); return i === -1 ? brechas.length - 1 : i; })();
+    const vitales = new Map(brechas.slice(0, corte + 1).map((c, i) => [c.clave, { rank: i, urgente: c.urgente }]));
+    const mejoresL = porCriterio(evRango).sort((a, b) => b.cumplimiento - a.cumplimiento || b.n - a.n).slice(0, 5);
+    const mejores = new Map(mejoresL.map((c, i) => [c.clave, { rank: i, cumplimiento: c.cumplimiento }]));
     const nombreCrit = (e, cod) => {
       const c = String(cod || "").trim();
       for (const b of e.formulario?.bloques || []) { const f = (b.criterios || []).find((x) => x.codigo === c); if (f) return `${c} · ${f.nombre}`; }
       return c || "(sin criterio)";
     };
     const esCritico = (e, cod) => (e.formulario?.bloques || []).some((b) => (b.criterios || []).some((x) => x.codigo === String(cod || "").trim() && x.critico));
-    const detalle = (campo) => evRango
-      .flatMap((e) => (e.feedback?.[campo] || []).map((x) => ({ lider: e.lider || "(sin líder)", evaluador: e.evaluadorNombre || "", reunion: referenciaEval(e, ""), fechaIso: fechaCdR(e), fecha: dd(fechaCdR(e)), criterio: nombreCrit(e, x.criterio), critico: esCritico(e, x.criterio), situacion: (x.situacion || "").trim(), comportamiento: (x.comportamiento || "").trim(), impacto: (x.impacto || "").trim() })))
-      .sort((a, b) => b.fechaIso.localeCompare(a.fechaIso) || a.lider.localeCompare(b.lider, "es"));
-    const contar = (campo) => {
+    const todos = (campo) => evRango.flatMap((e) => (e.feedback?.[campo] || []).map((x) => ({ e, x, nombre: nombreCrit(e, x.criterio) })));
+    const detalle = (campo, permitidas) => todos(campo)
+      .filter(({ nombre }) => permitidas.has(nombre))
+      .map(({ e, x, nombre }) => ({ lider: e.lider || "(sin líder)", evaluador: e.evaluadorNombre || "", reunion: referenciaEval(e, ""), fechaIso: fechaCdR(e), fecha: dd(fechaCdR(e)), criterio: nombre, critico: esCritico(e, x.criterio), urgente: !!permitidas.get(nombre)?.urgente, rank: permitidas.get(nombre).rank, situacion: (x.situacion || "").trim(), comportamiento: (x.comportamiento || "").trim(), impacto: (x.impacto || "").trim() }))
+      .sort((a, b) => a.rank - b.rank || b.fechaIso.localeCompare(a.fechaIso) || a.lider.localeCompare(b.lider, "es"));
+    const contar = (campo, permitidas) => {
       const m = new Map();
-      evRango.forEach((e) => (e.feedback?.[campo] || []).forEach((x) => {
-        const k = nombreCrit(e, x.criterio);
-        const g = m.get(k) || { criterio: k, n: 0, lideres: new Map(), critico: false };
+      todos(campo).filter(({ nombre }) => permitidas.has(nombre)).forEach(({ e, x, nombre }) => {
+        const g = m.get(nombre) || { criterio: nombre, n: 0, lideres: new Map(), critico: false, urgente: !!permitidas.get(nombre)?.urgente, rank: permitidas.get(nombre).rank };
         g.n += 1;
         if (esCritico(e, x.criterio)) g.critico = true;
         const l = norm(e.lider) || "(sin líder)";
         g.lideres.set(l, { nombre: e.lider || "(sin líder)", n: (g.lideres.get(l)?.n || 0) + 1 });
-        m.set(k, g);
-      }));
-      return [...m.values()].sort((a, b) => b.n - a.n);
+        m.set(nombre, g);
+      });
+      return [...m.values()].sort((a, b) => a.rank - b.rank || b.n - a.n);
     };
-    const o = contar("oportunidades");
+    const o = contar("oportunidades", vitales);
     const repetidas = [];
-    o.forEach((g) => [...g.lideres.values()].filter((l) => l.n >= 2).forEach((l) => repetidas.push({ criterio: g.criterio, critico: g.critico, lider: l.nombre, n: l.n })));
-    return { oportunidades: o, fortalezas: contar("fortalezas"), detalleOportunidades: detalle("oportunidades"), detalleFortalezas: detalle("fortalezas"), repetidas: repetidas.sort((a, b) => b.n - a.n).slice(0, 6), total: o.reduce((s, g) => s + g.n, 0) };
-  }, [evRango]);
+    o.forEach((g) => [...g.lideres.values()].filter((l) => l.n >= 2).forEach((l) => repetidas.push({ criterio: g.criterio, urgente: g.urgente, lider: l.nombre, n: l.n })));
+    const totOp = todos("oportunidades").length, totFo = todos("fortalezas").length;
+    const detO = detalle("oportunidades", vitales), detF = detalle("fortalezas", mejores);
+    return {
+      oportunidades: o, fortalezas: contar("fortalezas", mejores), detalleOportunidades: detO, detalleFortalezas: detF,
+      repetidas: repetidas.sort((a, b) => b.n - a.n).slice(0, 6), total: o.reduce((s, g) => s + g.n, 0),
+      registradasOp: totOp, registradasFo: totFo, nVitales: vitales.size,
+    };
+  }, [evRango, brechas]);
 
   // ── Feedback de la reunión ─────────────────────────────────────────
   const fb = useMemo(() => {
@@ -372,16 +386,16 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
       {opor.total === 0 && opor.fortalezas.length === 0 ? sinDatos : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
           <div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: "#ba7517", marginBottom: 4 }}>Oportunidades más frecuentes ({opor.total})</div>
-            {opor.oportunidades.map((g) => <div key={g.criterio} style={{ fontSize: 13, padding: "3px 0", borderBottom: "1px solid #EEECE5", color: g.critico ? "#C0392B" : undefined, fontWeight: g.critico ? 700 : 400 }}>{g.criterio} <b style={{ float: "right" }}>{g.n}</b></div>)}
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: "#ba7517", marginBottom: 4 }}>Oportunidades en las {opor.nVitales} preguntas del Pareto ({opor.total} de {opor.registradasOp})</div>
+            {opor.oportunidades.map((g) => <div key={g.criterio} style={{ fontSize: 13, padding: "3px 0", borderBottom: "1px solid #EEECE5", color: g.urgente ? "#C0392B" : undefined, fontWeight: g.urgente ? 700 : 400 }}>{g.criterio} <b style={{ float: "right" }}>{g.n}</b></div>)}
             {opor.repetidas.length > 0 && <>
               <div style={{ fontSize: 12.5, fontWeight: 800, color: "#993c1d", margin: "10px 0 4px" }}>Se repiten en el mismo líder</div>
               {opor.repetidas.map((r, i) => <div key={i} style={{ fontSize: 13, padding: "3px 0" }}><b>{r.lider}</b> · {r.criterio} <span style={{ color: "#993c1d", fontWeight: 700 }}>×{r.n}</span></div>)}
             </>}
           </div>
           <div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: "#0f6e56", marginBottom: 4 }}>Fortalezas más frecuentes</div>
-            {opor.fortalezas.map((g) => <div key={g.criterio} style={{ fontSize: 13, padding: "3px 0", borderBottom: "1px solid #EEECE5", color: g.critico ? "#C0392B" : undefined, fontWeight: g.critico ? 700 : 400 }}>{g.criterio} <b style={{ float: "right" }}>{g.n}</b></div>)}
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: "#0f6e56", marginBottom: 4 }}>Fortalezas en las 5 preguntas mejor evaluadas ({opor.fortalezas.reduce((t, g) => t + g.n, 0)} de {opor.registradasFo})</div>
+            {opor.fortalezas.map((g) => <div key={g.criterio} style={{ fontSize: 13, padding: "3px 0", borderBottom: "1px solid #EEECE5", color: g.urgente ? "#C0392B" : undefined, fontWeight: g.urgente ? 700 : 400 }}>{g.criterio} <b style={{ float: "right" }}>{g.n}</b></div>)}
             {opor.fortalezas.length === 0 && <div style={{ fontSize: 13, color: "#888780" }}>Sin fortalezas registradas.</div>}
           </div>
         </div>
@@ -390,8 +404,8 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
         <div key={titulo}>
           <div style={{ fontSize: 12.5, fontWeight: 800, color, margin: "14px 0 4px" }}>{titulo} ({lista.length})</div>
           {lista.map((x, i) => (
-            <div key={i} style={{ borderLeft: `3px solid ${color}`, background: "#FAFAF7", borderRadius: 6, padding: "6px 10px", margin: "5px 0", fontSize: 12.5, breakInside: "avoid" }}>
-              <div style={{ fontSize: 11.5, color: "#5F5E5A", marginBottom: 2 }}><b>{x.lider}</b> · {x.reunion} · {x.fecha} · <b style={{ color: x.critico ? "#C0392B" : undefined }}>{x.criterio}{x.critico ? " (crítico)" : ""}</b>{x.evaluador ? ` · emitió ${x.evaluador}` : ""}</div>
+            <div key={i} style={{ borderLeft: `3px solid ${x.urgente ? "#C0392B" : color}`, background: "#FAFAF7", borderRadius: 6, padding: "6px 10px", margin: "5px 0", fontSize: 12.5, breakInside: "avoid" }}>
+              <div style={{ fontSize: 11.5, color: "#5F5E5A", marginBottom: 2 }}><b>{x.lider}</b> · {x.reunion} · {x.fecha} · <b style={{ color: x.urgente ? "#C0392B" : undefined }}>{x.criterio}{x.critico ? " (crítico)" : ""}</b>{x.evaluador ? ` · emitió ${x.evaluador}` : ""}</div>
               {x.situacion && <div><b>Situación:</b> {x.situacion}</div>}
               {x.comportamiento && <div><b>Comportamiento:</b> {x.comportamiento}</div>}
               {x.impacto && <div><b>Impacto:</b> {x.impacto}</div>}

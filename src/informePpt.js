@@ -138,11 +138,13 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const fsName = bw < 0.22 ? 6.5 : bw < 0.3 ? 7.5 : 8.5;
     top.forEach((c, i) => {
       const x = px0 + bw * i + (bw - anchoBarra) / 2, h = Math.max(0.02, base - yB(c.brecha)), cx = px0 + bw * i + bw / 2;
-      b.addShape(pres.shapes.RECTANGLE, { x, y: yB(c.brecha), w: anchoBarra, h, fill: { color: c.critico ? C.rojo : i <= corte ? C.teal : "B7C2C0" }, line: { color: c.critico ? C.rojo : i <= corte ? C.teal : "B7C2C0", width: 0 }, objectName: `barra ${c.codigo}` });
-      const maxCar = Math.floor((h * 72 - 8) / (fsName * 0.58));
-      if (maxCar >= 4 && h > 0.45) {
+      b.addShape(pres.shapes.RECTANGLE, { x, y: yB(c.brecha), w: anchoBarra, h, fill: { color: c.urgente ? C.rojo : i <= corte ? C.teal : "B7C2C0" }, line: { color: c.urgente ? C.rojo : i <= corte ? C.teal : "B7C2C0", width: 0 }, objectName: `barra ${c.codigo}` });
+      // Si el nombre no cabe, se achica la letra (hasta 5,5 pt); solo si aun así no cabe se corta.
+      const fsAj = Math.max(5.5, Math.min(fsName, (h * 72 - 8) / (c.nombre.length * 0.58)));
+      const maxCar = Math.floor((h * 72 - 8) / (fsAj * 0.58));
+      if (maxCar >= 4 && h > 0.4) {
         const t = c.nombre.length > maxCar ? `${c.nombre.slice(0, maxCar - 1).trim()}…` : c.nombre;
-        T(b, t, { x: cx - h / 2, y: yB(c.brecha) + h / 2 - anchoBarra / 2, w: h, h: anchoBarra, rotate: 270, fontSize: fsName, bold: true, color: C.blanco, align: "left", valign: "middle", objectName: `nombre ${c.codigo}` });
+        T(b, t, { x: cx - h / 2, y: yB(c.brecha) + h / 2 - anchoBarra / 2, w: h, h: anchoBarra, rotate: 270, fontSize: fsAj, bold: true, color: C.blanco, align: "left", valign: "middle", objectName: `nombre ${c.codigo}` });
       }
       T(b, n > 18 ? String(Math.round(c.brecha)) : String(c.brecha), { x: cx - 0.2, y: yB(c.brecha) - 0.17, w: 0.4, h: 0.16, fontSize: n > 18 ? 6.5 : 7.5, bold: true, color: C.navy, align: "center", valign: "middle" });
       T(b, c.codigo, { x: cx - bw / 2, y: base + 0.04, w: bw, h: 0.18, fontSize: n > 18 ? 6 : 7.5, bold: true, color: C.navy, align: "center", valign: "middle" });
@@ -162,7 +164,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     b.addShape(pres.shapes.LINE, { x: 3.6, y: 4.85, w: 0.25, h: 0, line: { color: C.navy, width: 2 } });
     T(b, "% acumulado", { x: 3.9, y: 4.75, w: 1, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
     b.addShape(pres.shapes.RECTANGLE, { x: 5.0, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.rojo }, line: { color: C.rojo, width: 0 } });
-    T(b, "Crítica", { x: 5.2, y: 4.75, w: 0.7, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    T(b, "Crítica con logro ≤ 50 %", { x: 5.2, y: 4.75, w: 1.6, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
     T(b, `${corte + 1} de ${top.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). Detalle en las láminas siguientes.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
 
     // Resultado general + mini evolución del índice
@@ -186,16 +188,16 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const PORP = 5;
     const nPag = Math.ceil(top.length / PORP);
     for (let pg = 0; pg < nPag; pg++) {
-      const d = nueva(`Evolución por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · porcentaje de logro en cada medición · en rojo = pregunta crítica");
+      const d = nueva(`Evolución por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · porcentaje de logro en cada medición · en rojo = pregunta crítica con logro de 50 % o menos");
       top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => {
         const y = 1.18 + i * 0.78;
         d.addShape(pres.shapes.LINE, { x: 0.5, y: y + 0.76, w: 9, h: 0, line: { color: "E2E6E5", width: 0.75 } });
-        T(d, [{ text: `${c.codigo}  `, options: { bold: true, color: c.critico ? C.rojo : C.teal } }, { text: c.nombre + (c.critico ? "  ● crítica" : ""), options: { bold: true, color: c.critico ? C.rojo : C.navy } }], { x: 0.5, y: y + 0.05, w: 2.9, h: 0.5, fontSize: 10, valign: "top" });
+        T(d, [{ text: `${c.codigo}  `, options: { bold: true, color: c.urgente ? C.rojo : C.teal } }, { text: c.nombre, options: { bold: true, color: c.urgente ? C.rojo : C.navy } }, { text: c.critico ? "   ● crítica" : "", options: { bold: true, color: c.urgente ? C.rojo : C.gris, fontSize: 8.5 } }], { x: 0.5, y: y + 0.05, w: 2.9, h: 0.5, fontSize: 10, valign: "top" });
         T(d, `Brecha ${c.brecha} pts · logro ${c.cumplimiento}%`, { x: 0.5, y: y + 0.52, w: 2.9, h: 0.2, fontSize: 8, color: C.gris, valign: "middle" });
         const pts = (c.serie || []).map((v, k) => ({ v, e: (c.semanas || [])[k] })).filter((o) => o.v !== null);
         if (pts.length === 0) return T(d, "Sin mediciones", { x: 3.6, y: y + 0.25, w: 5, h: 0.25, fontSize: 9, color: C.gris });
         d.addChart(pres.charts.LINE, [{ name: "Logro", labels: pts.map((o) => o.e), values: pts.map((o) => o.v) }], {
-          x: 3.5, y, w: 6.1, h: 0.76, chartColors: [c.critico ? C.rojo : C.teal], lineSize: 2, lineDataSymbolSize: 6, showLegend: false,
+          x: 3.5, y, w: 6.1, h: 0.76, chartColors: [c.urgente ? C.rojo : C.teal], lineSize: 2, lineDataSymbolSize: 6, showLegend: false,
           showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', dataLabelFontSize: 7.5, dataLabelFontFace: FONT, dataLabelColor: C.navy,
           catAxisLabelFontSize: 7, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris, valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 125,
           valGridLine: { style: "none" }, catGridLine: { style: "none" },
@@ -235,16 +237,16 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   }
 
   // ── Oportunidades y fortalezas: resumen ──
-  const o = nueva("Oportunidades de mejora y fortalezas", "Lo que más se repite en el feedback de las evaluaciones · en rojo, criterios críticos");
+  const o = nueva("Oportunidades de mejora y fortalezas", "Solo las preguntas del Pareto (80 % de la brecha) y las 5 mejor evaluadas · en rojo, críticas con logro de 50 % o menos");
   const op = datos.opor;
   const col = (x, titulo, color, items, vacio) => {
     o.addShape(pres.shapes.RECTANGLE, { x, y: 1.3, w: 4.4, h: 0.05, fill: { color }, line: { color, width: 0 } });
     T(o, titulo, { x, y: 1.4, w: 4.4, h: 0.35, fontSize: 12, bold: true, color });
     if (!items.length) return T(o, vacio, { x, y: 1.85, w: 4.4, h: 0.4, fontSize: 10, color: C.gris });
-    T(o, items.map((g, i) => ({ text: `${corta(g.criterio, 44)} — ${g.n}`, options: { bullet: true, breakLine: i < items.length - 1, paraSpaceAfter: 4, color: g.critico ? C.rojo : C.navy, bold: !!g.critico } })), { x, y: 1.85, w: 4.4, h: 2.2, fontSize: 10, color: C.navy, valign: "top" });
+    T(o, items.map((g, i) => ({ text: `${corta(g.criterio, 44)} — ${g.n}`, options: { bullet: true, breakLine: i < items.length - 1, paraSpaceAfter: 4, color: g.urgente ? C.rojo : C.navy, bold: !!g.urgente } })), { x, y: 1.85, w: 4.4, h: 2.2, fontSize: 10, color: C.navy, valign: "top" });
   };
-  col(0.5, `Oportunidades más frecuentes (${op.total})`, C.ambar, op.oportunidades.slice(0, 7), "Sin oportunidades registradas.");
-  col(5.1, "Fortalezas más frecuentes", C.verde, op.fortalezas.slice(0, 7), "Sin fortalezas registradas.");
+  col(0.5, `Oportunidades en las ${op.nVitales} preguntas del Pareto (${op.total} de ${op.registradasOp})`, C.ambar, op.oportunidades.slice(0, 7), "Sin oportunidades registradas.");
+  col(5.1, `Fortalezas en las 5 mejor evaluadas (${op.fortalezas.reduce((t, g) => t + g.n, 0)} de ${op.registradasFo})`, C.verde, op.fortalezas.slice(0, 7), "Sin fortalezas registradas.");
   if (op.repetidas.length) {
     T(o, "Se repiten en el mismo líder", { x: 0.5, y: 4.15, w: 9, h: 0.3, fontSize: 11, bold: true, color: C.rojo });
     T(o, op.repetidas.slice(0, 3).map((x) => `${x.lider} · ${corta(x.criterio, 40)} (×${x.n})`).join("     "), { x: 0.5, y: 4.45, w: 9, h: 0.6, fontSize: 9.5, color: C.rojo, valign: "top" });
@@ -261,17 +263,17 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
       const sl = nueva(`${titulo}${paginas.length > 1 ? ` (${k + 1}/${paginas.length})` : ""}`, sub);
       let y = 1.15;
       pgItems.forEach(({ it, h }) => {
-        const rojo = it.critico;
+        const rojo = it.urgente;
         sl.addShape(pres.shapes.RECTANGLE, { x: 0.5, y, w: 0.06, h: h - 0.06, fill: { color: rojo ? C.rojo : color }, line: { color: rojo ? C.rojo : color, width: 0 } });
-        T(sl, [{ text: `${it.lider} · ${it.reunion || ""} · ${it.fecha}`, options: { color: C.gris } }, { text: it.criterio ? `  ·  ${it.criterio}${rojo ? " (crítico)" : ""}` : "", options: { color: rojo ? C.rojo : C.navy } }], { x: 0.7, y, w: 8.8, h: 0.24, fontSize: 8.5, bold: true, valign: "middle" });
+        T(sl, [{ text: `${it.lider} · ${it.reunion || ""} · ${it.fecha}`, options: { color: C.gris } }, { text: it.criterio ? `  ·  ${it.criterio}${it.critico ? " (crítico)" : ""}` : "", options: { color: rojo ? C.rojo : C.navy } }], { x: 0.7, y, w: 8.8, h: 0.24, fontSize: 8.5, bold: true, valign: "middle" });
         T(sl, campos(it).map(([et, t], i, arr) => ({ text: `${et}: `, options: { bold: true, color: C.gris, breakLine: false } })).flatMap((r, i) => [r, { text: campos(it)[i][1], options: { color: C.navy, breakLine: i < campos(it).length - 1 } }]), { x: 0.7, y: y + 0.26, w: 8.8, h: h - 0.36, fontSize: 8.5, valign: "top" });
         y += h;
       });
     });
   };
   const camposFb = (x) => [["Situación", x.situacion], ["Comportamiento", x.comportamiento], ["Impacto", x.impacto]].filter(([, t]) => t);
-  if (op.detalleOportunidades.length) tarjetas("Comentarios · oportunidades de mejora", "Lo que registraron los evaluadores · en rojo, criterios críticos", op.detalleOportunidades, C.ambar, camposFb);
-  if (op.detalleFortalezas.length) tarjetas("Comentarios · fortalezas", "Lo que registraron los evaluadores", op.detalleFortalezas, C.verde, camposFb);
+  if (op.detalleOportunidades.length) tarjetas("Comentarios · oportunidades de mejora", "Comentarios de las preguntas del Pareto, de mayor a menor brecha · en rojo, críticas con logro de 50 % o menos", op.detalleOportunidades, C.ambar, camposFb);
+  if (op.detalleFortalezas.length) tarjetas("Comentarios · fortalezas", "Comentarios de las 5 preguntas mejor evaluadas", op.detalleFortalezas, C.verde, camposFb);
 
   // ── Feedback de la reunión (todo) ──
   if (!datos.fb.citas.length) {
