@@ -118,13 +118,13 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   }
 
   // ── Pareto de preguntas por brecha (todas) + resultado general ──
-  const b = nueva("Preguntas por nivel de cumplimiento", "Logro de cada pregunta, de menor a mayor · en rojo, las 5 con menor cumplimiento");
+  const b = nueva("Preguntas por nivel de cumplimiento", "Logro de cada pregunta, de menor a mayor · rojo bajo 80 %, amarillo de 80 a 95 %, verde de 95 a 100 %");
   const top = datos.brechas;
   if (!top.length) T(b, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
     // Barras laterales: de menor a mayor cumplimiento (la brecha ya viene de mayor a menor). Las 5 más bajas, en rojo.
     const filasP = top.map((c) => ({ ...c, logroP: Math.round((100 - c.brecha) * 10) / 10 })).sort((x, y) => x.logroP - y.logroP);
-    const n = filasP.length, nRojo = Math.min(5, n);
+    const n = filasP.length, colL = (v) => (v < 80 ? C.rojo : v < 95 ? C.ambar : C.verde), nRojo = filasP.filter((c) => c.logroP < 80).length;
     const ax0 = 0.5, aw = 6.3, y0 = 1.3, hArea = 3.3, xN = 2.7, xB = ax0 + xN + 0.1, wB = aw - xN - 0.55;
     const rowH = Math.min(0.3, hArea / n), barH = rowH * 0.68, fsP = Math.max(5, Math.min(8.5, rowH * 72 * 0.62));
     [0, 25, 50, 75, 100].forEach((t) => {
@@ -132,24 +132,21 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
       b.addShape(pres.shapes.LINE, { x, y: y0 - 0.05, w: 0, h: n * rowH + 0.05, line: { color: t === 0 ? "9AA8A5" : "E2E6E5", width: 0.75 } });
       T(b, `${t}%`, { x: x - 0.25, y: y0 + n * rowH + 0.02, w: 0.5, h: 0.16, fontSize: 7, color: C.gris, align: "center" });
     });
-    const x80 = xB + 0.8 * wB;
-    b.addShape(pres.shapes.LINE, { x: x80, y: y0 - 0.05, w: 0, h: n * rowH + 0.05, line: { color: C.naranja, width: 1, dashType: "dash" } });
+    [80, 95].forEach((t) => b.addShape(pres.shapes.LINE, { x: xB + (t / 100) * wB, y: y0 - 0.05, w: 0, h: n * rowH + 0.05, line: { color: "9AA8A5", width: 1, dashType: "dash" } }));
     filasP.forEach((c, i) => {
-      const y = y0 + i * rowH, rojo = i < nRojo, col = rojo ? C.rojo : C.teal;
+      const y = y0 + i * rowH, col = colL(c.logroP), rojo = col === C.rojo;
       const maxCar = Math.floor((xN * 72) / (fsP * 0.56));
       const nom = `${c.codigo} · ${c.nombre}`;
-      T(b, nom.length > maxCar ? `${nom.slice(0, maxCar - 1).trim()}…` : nom, { x: ax0, y, w: xN, h: rowH, fontSize: fsP, bold: rojo, color: rojo ? C.rojo : C.navy, align: "right", valign: "middle", objectName: `nombre ${c.codigo}` });
+      T(b, nom.length > maxCar ? `${nom.slice(0, maxCar - 1).trim()}…` : nom, { x: ax0, y, w: xN, h: rowH, fontSize: fsP, bold: rojo, color: C.navy, align: "right", valign: "middle", objectName: `nombre ${c.codigo}` });
       b.addShape(pres.shapes.RECTANGLE, { x: xB, y: y + (rowH - barH) / 2, w: Math.max(0.02, (c.logroP / 100) * wB), h: barH, fill: { color: col }, line: { color: col, width: 0 }, objectName: `barra ${c.codigo}` });
       T(b, `${c.logroP}%`, { x: xB + (c.logroP / 100) * wB + 0.05, y, w: 0.5, h: rowH, fontSize: fsP, bold: true, color: col, valign: "middle" });
     });
     // Leyenda
-    b.addShape(pres.shapes.RECTANGLE, { x: 0.9, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.rojo }, line: { color: C.rojo, width: 0 } });
-    T(b, "5 con menor cumplimiento", { x: 1.1, y: 4.75, w: 1.7, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
-    b.addShape(pres.shapes.RECTANGLE, { x: 3.0, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.teal }, line: { color: C.teal, width: 0 } });
-    T(b, "Resto de las preguntas", { x: 3.2, y: 4.75, w: 1.5, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
-    b.addShape(pres.shapes.LINE, { x: 4.8, y: 4.85, w: 0.25, h: 0, line: { color: C.naranja, width: 1, dashType: "dash" } });
-    T(b, "80 % de logro", { x: 5.1, y: 4.75, w: 1.2, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
-    T(b, `Las 5 con menor cumplimiento concentran el ${top[Math.min(4, n - 1)].acum}% de la brecha total.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
+    [[C.rojo, "Menos de 80 %", 0.9], [C.ambar, "80 % a 95 %", 2.4], [C.verde, "95 % a 100 %", 3.8]].forEach(([c, t, x]) => {
+      b.addShape(pres.shapes.RECTANGLE, { x, y: 4.8, w: 0.14, h: 0.1, fill: { color: c }, line: { color: c, width: 0 } });
+      T(b, t, { x: x + 0.2, y: 4.75, w: 1.3, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    });
+    T(b, `${nRojo} de ${n} preguntas están bajo 80 % de logro.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
 
     // Resultado general + mini evolución del índice
     const g = datos.general;
