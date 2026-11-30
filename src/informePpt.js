@@ -116,18 +116,32 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     T(e, "Si una semana o mes no tuvo evaluaciones de una dimensión, la línea mantiene el valor anterior. «vs ant.»: puntos porcentuales frente a un periodo de igual largo previo.", { x: 6.2, y: 4.35, w: 3.4, h: 0.75, fontSize: 8, color: C.gris, valign: "top" });
   }
 
-  // ── Top 5 brechas ──
-  const b = nueva("Top 5 de preguntas con mayor brecha", "Brecha = 100 % menos el logro promedio de la pregunta (N/A no cuenta)");
+  // ── Pareto de preguntas por brecha ──
+  const b = nueva("Pareto de preguntas por brecha", "Barras: brecha de cada pregunta (100 % menos el logro) · Línea: % acumulado de la brecha total");
   if (!datos.brechas.length) T(b, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
-    const rows = [[th("#", "center"), th("Pregunta"), th("Dimensión"), th("Logro", "center"), th("Brecha", "center"), th("Líderes", "center"), th("vs ant.", "center")]];
-    datos.brechas.forEach((c, i) => rows.push([
-      tc(i + 1, { align: "center", bold: true }), tc(corta(c.clave, 52) + (c.critico ? "  · crítico" : ""), { bold: true, fontSize: 9 }), tc(corta(c.bloque, 22), { fontSize: 9 }),
-      tc(`${c.cumplimiento}%`, { align: "center", color: colorDim(c.cumplimiento) }), tc(`${c.brecha} pts`, { align: "center", bold: true, color: C.rojo }), tc(c.lideres, { align: "center" }),
-      tc(flecha(c.delta), { align: "center", bold: true, color: colorFlecha(c.delta), fontSize: 9 }),
-    ]));
-    b.addTable(rows, { x: 0.5, y: 1.3, w: 9, colW: [0.4, 3.5, 1.8, 0.8, 0.9, 0.8, 0.8], rowH: 0.5, border: borde, valign: "middle" });
-    T(b, "«Líderes» = líderes distintos que tuvieron la pregunta bajo el máximo. «vs ant.» = variación del logro frente al periodo anterior de igual largo.", { x: 0.5, y: 4.7, w: 9, h: 0.4, fontSize: 8.5, color: C.gris });
+    const top = datos.brechas.slice(0, 12);
+    const labels = top.map((c) => c.codigo);
+    const corte = (() => { const i = top.findIndex((c) => c.acum >= 80); return i === -1 ? top.length - 1 : i; })();
+    b.addChart([
+      { type: pres.charts.BAR, data: [{ name: "Brecha (pts)", labels, values: top.map((c) => c.brecha) }], options: { chartColors: top.map((_, i) => (i <= corte ? C.teal : "B7C2C0")), barGapWidthPct: 40, showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 8, dataLabelFontFace: FONT, dataLabelColor: C.navy } },
+      { type: pres.charts.LINE, data: [{ name: "% acumulado", labels, values: top.map((c) => c.acum) }], options: { chartColors: [C.navy], lineSize: 2, lineDataSymbolSize: 6, secondaryValAxis: true, secondaryCatAxis: true } },
+    ], {
+      x: 0.35, y: 1.15, w: 5.9, h: 3.95,
+      valAxes: [
+        { valAxisLabelFontSize: 8, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valGridLine: { color: "E2E6E5", size: 0.75 } },
+        { valAxisLabelFontSize: 8, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 25, valGridLine: { style: "none" } },
+      ],
+      catAxes: [
+        { catAxisLabelFontSize: 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.navy },
+        { catAxisHidden: true },
+      ],
+      showLegend: true, legendPos: "b", legendFontSize: 9, legendFontFace: FONT, legendColor: C.navy,
+    });
+    const rows = [[th("Cód."), th("Pregunta"), th("Brecha", "center"), th("Acum.", "center")].map((c) => ({ ...c, options: { ...c.options, fontSize: 8 } }))];
+    top.slice(0, 7).forEach((c) => rows.push([tc(c.codigo, { bold: true, fontSize: 8.5 }), tc(corta(String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, 28) + (c.critico ? " ●" : ""), { fontSize: 8.5 }), tc(`${c.brecha}`, { align: "center", bold: true, color: C.rojo, fontSize: 8.5 }), tc(`${c.acum}%`, { align: "center", fontSize: 8.5 })]));
+    b.addTable(rows, { x: 6.4, y: 1.25, w: 3.25, colW: [0.55, 1.5, 0.6, 0.6], rowH: 0.4, border: borde, valign: "middle" });
+    T(b, `${corte + 1} de ${datos.brechas.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). ● = pregunta crítica.`, { x: 6.4, y: 4.5, w: 3.25, h: 0.6, fontSize: 8, color: C.gris, valign: "top" });
   }
 
   // ── Compromisos ──

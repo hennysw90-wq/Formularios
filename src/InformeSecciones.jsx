@@ -26,6 +26,67 @@ function Spark({ valores, w = 90, h = 24 }) {
   );
 }
 
+const MAX_BARRAS = 12;
+
+/** Pareto: barras = brecha de cada pregunta (100 − logro), línea = % acumulado de la brecha total. */
+function Pareto({ datos }) {
+  const barras = datos.slice(0, MAX_BARRAS);
+  const W = 720, H = 270, ml = 44, mr = 44, mt = 14, mb = 34;
+  const iw = W - ml - mr, ih = H - mt - mb;
+  const tope = Math.max(10, Math.ceil(Math.max(...barras.map((c) => c.brecha)) / 10) * 10);
+  const bw = iw / barras.length;
+  const yB = (v) => mt + ih - (v / tope) * ih;
+  const yA = (v) => mt + ih - (v / 100) * ih;
+  const vitales = barras.findIndex((c) => c.acum >= 80); // hasta aquí se explica el 80 %
+  const corte = vitales === -1 ? barras.length - 1 : vitales;
+  const linea = barras.map((c, i) => `${ml + bw * i + bw / 2},${yA(c.acum)}`).join(" ");
+  const nCrit = datos.filter((c) => c.critico).length;
+  return (
+    <>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", maxWidth: 760, height: "auto", display: "block" }} role="img" aria-label="Pareto de preguntas por brecha">
+        {[0, 25, 50, 75, 100].map((t) => <g key={t}><line x1={ml} x2={W - mr} y1={yA(t)} y2={yA(t)} stroke="#E2E6E5" strokeWidth="1" /><text x={W - mr + 6} y={yA(t) + 4} fontSize="10" fill="#5F5E5A">{t}%</text></g>)}
+        {[0, tope / 2, tope].map((t) => <text key={t} x={ml - 6} y={yB(t) + 4} fontSize="10" fill="#5F5E5A" textAnchor="end">{t}</text>)}
+        <line x1={ml} x2={W - mr} y1={yA(80)} y2={yA(80)} stroke="#D65511" strokeWidth="1.2" strokeDasharray="5 4" />
+        <text x={ml + 4} y={yA(80) - 4} fontSize="10" fill="#D65511" fontWeight="700">80 %</text>
+        {barras.map((c, i) => (
+          <g key={c.codigo}>
+            <rect x={ml + bw * i + bw * 0.14} y={yB(c.brecha)} width={bw * 0.72} height={Math.max(1, yB(0) - yB(c.brecha))} fill={i <= corte ? "#00A5A2" : "#B7C2C0"} rx="2" />
+            <text x={ml + bw * i + bw / 2} y={yB(c.brecha) - 4} fontSize="10" fontWeight="700" fill="#1C3752" textAnchor="middle">{c.brecha}</text>
+            <text x={ml + bw * i + bw / 2} y={H - mb + 15} fontSize="10.5" fontWeight="700" fill="#1C3752" textAnchor="middle">{c.codigo}</text>
+          </g>
+        ))}
+        <polyline points={linea} fill="none" stroke="#1C3752" strokeWidth="2" strokeLinejoin="round" />
+        {barras.map((c, i) => <circle key={c.codigo} cx={ml + bw * i + bw / 2} cy={yA(c.acum)} r="3.2" fill="#1C3752" />)}
+        <text x={ml - 34} y={mt + ih / 2} fontSize="10" fill="#5F5E5A" transform={`rotate(-90 ${ml - 34} ${mt + ih / 2})`} textAnchor="middle">Brecha (pts)</text>
+      </svg>
+      <p style={{ fontSize: 13, margin: "6px 0 8px" }}>
+        {corte + 1} pregunta{corte === 0 ? "" : "s"} de {datos.length} explica{corte === 0 ? "" : "n"} el {barras[corte].acum}% de la brecha total.
+        {nCrit > 0 && <> {nCrit} de las {datos.length} con brecha {nCrit === 1 ? "es" : "son"} críticas.</>}
+      </p>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th style={th}>#</th><th style={th}>Pregunta</th><th style={th}>Dimensión</th><th style={{ ...th, textAlign: "center" }}>Logro</th><th style={{ ...th, textAlign: "center" }}>Brecha</th><th style={{ ...th, textAlign: "center" }}>% acumulado</th><th style={{ ...th, textAlign: "center" }}>Líderes</th><th style={{ ...th, textAlign: "center" }}>vs anterior</th></tr></thead>
+          <tbody>
+            {barras.map((c, i) => (
+              <tr key={c.codigo}>
+                <td style={{ ...td, fontWeight: 800 }}>{i + 1}</td>
+                <td style={{ ...td, fontWeight: 700 }}>{c.clave}{c.critico ? <span style={{ color: "#993c1d", fontSize: 11.5 }}> · crítico</span> : null}</td>
+                <td style={td}>{c.bloque}</td>
+                <td style={{ ...num, color: colorP(c.cumplimiento) }}>{c.cumplimiento}%</td>
+                <td style={{ ...num, fontWeight: 800, color: "#993c1d" }}>{c.brecha} pts</td>
+                <td style={num}>{c.acum}%</td>
+                <td style={num}>{c.lideres}</td>
+                <td style={{ ...num, fontWeight: 700, color: colorFlecha(c.delta) }}>{c.delta === null ? "—" : flecha(c.delta)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p style={nota}>Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Línea: % acumulado. {datos.length > MAX_BARRAS ? `Se muestran las ${MAX_BARRAS} mayores de ${datos.length}.` : ""} «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
+    </>
+  );
+}
+
 /** Secciones del informe ejecutivo que salen de las evaluaciones enviadas en el rango. */
 export default function InformeSecciones({ evRango, previo, base, desde, hasta, cierres, onDatos = null }) {
   // ── Evolución por dimensión ─────────────────────────────────────────
@@ -63,7 +124,8 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
       .map((c) => ({ ...c, brecha: Math.round((100 - c.cumplimiento) * 10) / 10, lideres: (lideresPorCriterio.get(c.codigo) || new Set()).size, delta: antes.has(c.codigo) ? Math.round((c.cumplimiento - antes.get(c.codigo)) * 10) / 10 : null }))
       .filter((c) => c.brecha > 0)
       .sort((a, b) => b.brecha - a.brecha || b.n - a.n)
-      .slice(0, 5);
+      .map((c, _i, arr) => ({ ...c, _tot: arr.reduce((t, x) => t + x.brecha, 0) }))
+      .reduce((acc, c) => { const previoAcum = acc.length ? acc[acc.length - 1]._acum : 0; const a = previoAcum + c.brecha; acc.push({ ...c, _acum: a, aporte: Math.round((c.brecha * 1000) / c._tot) / 10, acum: Math.round((a * 1000) / c._tot) / 10 }); return acc; }, []);
   }, [evRango, previo]);
 
   // ── Compromisos de los líderes ─────────────────────────────────────
@@ -182,31 +244,8 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
         </>
       )}
 
-      <h3 style={h3}>3 · Top 5 de preguntas con mayor brecha</h3>
-      {brechas.length === 0 ? sinDatos : (
-        <>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><th style={th}>#</th><th style={th}>Pregunta</th><th style={th}>Dimensión</th><th style={{ ...th, textAlign: "center" }}>Logro</th><th style={{ ...th, textAlign: "center" }}>Brecha</th><th style={{ ...th, textAlign: "center" }}>Con 0 pts</th><th style={{ ...th, textAlign: "center" }}>Líderes afectados</th><th style={{ ...th, textAlign: "center" }}>vs anterior</th></tr></thead>
-              <tbody>
-                {brechas.map((c, i) => (
-                  <tr key={c.codigo}>
-                    <td style={{ ...td, fontWeight: 800 }}>{i + 1}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{c.clave}{c.critico ? <span style={{ color: "#993c1d", fontSize: 11.5 }}> · crítico</span> : null}</td>
-                    <td style={td}>{c.bloque}</td>
-                    <td style={{ ...num, color: colorP(c.cumplimiento) }}>{c.cumplimiento}%</td>
-                    <td style={{ ...num, fontWeight: 800, color: "#993c1d" }}>{c.brecha} pts</td>
-                    <td style={num}>{c.pctCero}%</td>
-                    <td style={num}>{c.lideres}</td>
-                    <td style={{ ...num, fontWeight: 700, color: colorFlecha(c.delta) }}>{c.delta === null ? "—" : flecha(c.delta)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p style={nota}>Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). «Líderes afectados» = líderes distintos con la pregunta bajo el máximo.</p>
-        </>
-      )}
+      <h3 style={h3}>3 · Pareto de preguntas por brecha</h3>
+      {brechas.length === 0 ? sinDatos : <Pareto datos={brechas} />}
 
       <h3 style={h3}>4 · Compromisos de los líderes</h3>
       {comp.total === 0 ? <p style={{ color: "var(--texto-suave)", fontSize: 13.5 }}>No hay compromisos de mejora registrados en este periodo.</p> : (
