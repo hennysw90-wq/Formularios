@@ -116,32 +116,62 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     T(e, "Si una semana o mes no tuvo evaluaciones de una dimensión, la línea mantiene el valor anterior. «vs ant.»: puntos porcentuales frente a un periodo de igual largo previo.", { x: 6.2, y: 4.35, w: 3.4, h: 0.75, fontSize: 8, color: C.gris, valign: "top" });
   }
 
-  // ── Pareto de preguntas por brecha ──
+  // ── Pareto de preguntas por brecha (todas) + resultado general ──
   const b = nueva("Pareto de preguntas por brecha", "Barras: brecha de cada pregunta (100 % menos el logro) · Línea: % acumulado de la brecha total");
-  if (!datos.brechas.length) T(b, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
+  const top = datos.brechas;
+  if (!top.length) T(b, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
-    const top = datos.brechas.slice(0, 12);
     const labels = top.map((c) => c.codigo);
     const corte = (() => { const i = top.findIndex((c) => c.acum >= 80); return i === -1 ? top.length - 1 : i; })();
+    const muchas = top.length > 16;
     b.addChart([
-      { type: pres.charts.BAR, data: [{ name: "Brecha (pts)", labels, values: top.map((c) => c.brecha) }], options: { chartColors: top.map((_, i) => (i <= corte ? C.teal : "B7C2C0")), barGapWidthPct: 40, showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 8, dataLabelFontFace: FONT, dataLabelColor: C.navy } },
-      { type: pres.charts.LINE, data: [{ name: "% acumulado", labels, values: top.map((c) => c.acum) }], options: { chartColors: [C.navy], lineSize: 2, lineDataSymbolSize: 6, secondaryValAxis: true, secondaryCatAxis: true } },
+      { type: pres.charts.BAR, data: [{ name: "Brecha (pts)", labels, values: top.map((c) => c.brecha) }], options: { chartColors: top.map((_, i) => (i <= corte ? C.teal : "B7C2C0")), barGapWidthPct: 30, showValue: !muchas, dataLabelPosition: "outEnd", dataLabelFontSize: 8, dataLabelFontFace: FONT, dataLabelColor: C.navy } },
+      { type: pres.charts.LINE, data: [{ name: "% acumulado", labels, values: top.map((c) => c.acum) }], options: { chartColors: [C.navy], lineSize: 2, lineDataSymbolSize: muchas ? 4 : 6, secondaryValAxis: true, secondaryCatAxis: true } },
     ], {
-      x: 0.35, y: 1.15, w: 5.9, h: 3.95,
+      x: 0.3, y: 1.15, w: 6.5, h: 3.95,
       valAxes: [
         { valAxisLabelFontSize: 8, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valGridLine: { color: "E2E6E5", size: 0.75 } },
         { valAxisLabelFontSize: 8, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 25, valGridLine: { style: "none" } },
       ],
       catAxes: [
-        { catAxisLabelFontSize: 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.navy },
+        { catAxisLabelFontSize: muchas ? 7 : 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.navy },
         { catAxisHidden: true },
       ],
       showLegend: true, legendPos: "b", legendFontSize: 9, legendFontFace: FONT, legendColor: C.navy,
     });
-    const rows = [[th("Cód."), th("Pregunta"), th("Brecha", "center"), th("Acum.", "center")].map((c) => ({ ...c, options: { ...c.options, fontSize: 8 } }))];
-    top.slice(0, 7).forEach((c) => rows.push([tc(c.codigo, { bold: true, fontSize: 8.5 }), tc(corta(String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, 28) + (c.critico ? " ●" : ""), { fontSize: 8.5 }), tc(`${c.brecha}`, { align: "center", bold: true, color: C.rojo, fontSize: 8.5 }), tc(`${c.acum}%`, { align: "center", fontSize: 8.5 })]));
-    b.addTable(rows, { x: 6.4, y: 1.25, w: 3.25, colW: [0.55, 1.5, 0.6, 0.6], rowH: 0.4, border: borde, valign: "middle" });
-    T(b, `${corte + 1} de ${datos.brechas.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). ● = pregunta crítica.`, { x: 6.4, y: 4.5, w: 3.25, h: 0.6, fontSize: 8, color: C.gris, valign: "top" });
+    T(b, `${corte + 1} de ${top.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). Detalle en las láminas siguientes.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
+
+    // Resultado general + mini evolución del índice
+    const g = datos.general;
+    b.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.0, y: 1.2, w: 2.7, h: 3.85, rectRadius: 0.08, fill: { color: C.blanco }, line: { color: "D3D9D8", width: 1 } });
+    T(b, "RESULTADO GENERAL", { x: 7.15, y: 1.3, w: 2.4, h: 0.25, fontSize: 8.5, bold: true, color: C.gris, charSpacing: 1 });
+    T(b, g.indice === null ? "—" : `${g.indice}%`, { x: 7.15, y: 1.55, w: 2.4, h: 0.6, fontSize: 32, bold: true, color: colorDim(g.indice), valign: "middle" });
+    T(b, `índice promedio · ${g.n} evaluaciones` + (g.delta !== null ? `\n${flecha(g.delta)} pts vs periodo anterior` : ""), { x: 7.15, y: 2.15, w: 2.4, h: 0.5, fontSize: 8.5, color: g.delta !== null ? colorFlecha(g.delta) : C.gris, valign: "top" });
+    if (g.serie.length > 1) {
+      b.addChart(pres.charts.LINE, [{ name: "Índice", labels: g.serie.map((x) => x.etiqueta), values: g.serie.map((x) => x.v ?? 0) }], {
+        x: 7.05, y: 2.7, w: 2.6, h: 1.55, chartColors: [C.teal], lineSize: 2.25, lineDataSymbolSize: 5, showLegend: false,
+        catAxisLabelFontSize: 7, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris, valAxisLabelFontSize: 7, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris,
+        valAxisMinVal: Math.max(0, Math.floor((Math.min(...g.serie.map((x) => x.v ?? 100)) - 10) / 10) * 10), valAxisMaxVal: 100, valAxisMajorUnit: 20,
+        valGridLine: { color: "E2E6E5", size: 0.5 }, catGridLine: { style: "none" },
+      });
+    }
+    T(b, `Evolución del índice por ${g.semanal ? "semana" : "mes"}`, { x: 7.15, y: 4.25, w: 2.4, h: 0.2, fontSize: 7.5, color: C.gris });
+    T(b, `Efectivas ${g.dist.efectiva} · En desarrollo ${g.dist.desarrollo} · Intervención ${g.dist.intervencion}`, { x: 7.15, y: 4.5, w: 2.4, h: 0.45, fontSize: 8, color: C.navy, valign: "top" });
+
+    // Detalle: todas las preguntas, 11 por lámina
+    const PORP = 11;
+    const nPag = Math.ceil(top.length / PORP);
+    for (let pg = 0; pg < nPag; pg++) {
+      const d = nueva(`Brecha por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · ● = pregunta crítica");
+      const rows = [[th("#", "center"), th("Cód."), th("Pregunta"), th("Dimensión"), th("Logro", "center"), th("Brecha", "center"), th("Acum.", "center"), th("vs ant.", "center")]];
+      top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => rows.push([
+        tc(pg * PORP + i + 1, { align: "center", bold: true, fontSize: 8.5 }), tc(c.codigo, { bold: true, fontSize: 8.5 }),
+        tc(corta(String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, 46) + (c.critico ? " ●" : ""), { fontSize: 8.5 }), tc(corta(c.bloque, 22), { fontSize: 8.5 }),
+        tc(`${c.cumplimiento}%`, { align: "center", fontSize: 8.5, color: colorDim(c.cumplimiento) }), tc(`${c.brecha}`, { align: "center", bold: true, color: C.rojo, fontSize: 8.5 }),
+        tc(`${c.acum}%`, { align: "center", fontSize: 8.5 }), tc(flecha(c.delta), { align: "center", bold: true, color: colorFlecha(c.delta), fontSize: 8 }),
+      ]));
+      d.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [0.4, 0.6, 3.2, 1.8, 0.7, 0.75, 0.775, 0.775], rowH: 0.3, border: borde, valign: "middle" });
+    }
   }
 
   // ── Compromisos ──

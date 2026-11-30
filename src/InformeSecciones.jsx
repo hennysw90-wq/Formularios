@@ -26,12 +26,43 @@ function Spark({ valores, w = 90, h = 24 }) {
   );
 }
 
-const MAX_BARRAS = 12;
 
 /** Pareto: barras = brecha de cada pregunta (100 − logro), línea = % acumulado de la brecha total. */
-function Pareto({ datos }) {
-  const barras = datos.slice(0, MAX_BARRAS);
-  const W = 720, H = 270, ml = 44, mr = 44, mt = 14, mb = 34;
+/** Resultado general del periodo y mini gráfico de evolución del índice. */
+function PanelGeneral({ g }) {
+  const w = 230, h = 70;
+  const v = g.serie.map((x) => x.v).filter((x) => x !== null);
+  const min = Math.min(...v, 100) === 100 ? Math.max(0, Math.min(...v) - 10) : Math.max(0, Math.min(...v) - 5);
+  const max = Math.min(100, Math.max(...v) + 5);
+  const pts = g.serie.map((x, i) => [g.serie.length === 1 ? w / 2 : 8 + (i * (w - 16)) / (g.serie.length - 1), x.v === null ? null : h - 10 - ((x.v - min) / (max - min || 1)) * (h - 20)]).filter((p) => p[1] !== null);
+  const tot = g.n || 1;
+  return (
+    <div style={{ flex: "0 0 250px", border: "1px solid #E2DFD6", borderRadius: 12, padding: "12px 14px", background: "#fff" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 800, color: "#5F5E5A", letterSpacing: ".04em", textTransform: "uppercase" }}>Resultado general</div>
+      <div style={{ fontSize: 34, fontWeight: 800, color: colorP(g.indice), lineHeight: 1.1 }}>{g.indice === null ? "—" : `${g.indice}%`}</div>
+      <div style={{ fontSize: 12.5, color: "#5F5E5A", marginBottom: 8 }}>índice promedio · {g.n} evaluaciones{g.delta !== null && <> · <b style={{ color: colorFlecha(g.delta) }}>{flecha(g.delta)} pts</b> vs anterior</>}</div>
+      {pts.length > 0 && (
+        <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: "auto", display: "block" }} aria-label="Evolución del índice">
+          <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#009899" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+          {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="2.8" fill="#009899" />)}
+          <text x="2" y={h - 1} fontSize="8.5" fill="#888780">{g.serie[0].etiqueta}</text>
+          <text x={w - 2} y={h - 1} fontSize="8.5" fill="#888780" textAnchor="end">{g.serie[g.serie.length - 1].etiqueta}</text>
+        </svg>
+      )}
+      <div style={{ fontSize: 11.5, color: "#5F5E5A", margin: "2px 0 8px" }}>Evolución del índice por {g.semanal ? "semana" : "mes"}</div>
+      <div style={{ display: "flex", height: 9, borderRadius: 5, overflow: "hidden", background: "#EEECE5" }}>
+        <div style={{ width: `${(g.dist.efectiva * 100) / tot}%`, background: "#1D7A5F" }} />
+        <div style={{ width: `${(g.dist.desarrollo * 100) / tot}%`, background: "#E0A030" }} />
+        <div style={{ width: `${(g.dist.intervencion * 100) / tot}%`, background: "#C0392B" }} />
+      </div>
+      <div style={{ fontSize: 11.5, color: "#5F5E5A", marginTop: 4 }}>Efectivas {g.dist.efectiva} · En desarrollo {g.dist.desarrollo} · Intervención {g.dist.intervencion}</div>
+    </div>
+  );
+}
+
+function Pareto({ datos, general }) {
+  const barras = datos; // todas las preguntas con brecha
+  const W = Math.max(520, 40 + 22 * datos.length), H = 270, ml = 44, mr = 44, mt = 14, mb = 34;
   const iw = W - ml - mr, ih = H - mt - mb;
   const tope = Math.max(10, Math.ceil(Math.max(...barras.map((c) => c.brecha)) / 10) * 10);
   const bw = iw / barras.length;
@@ -41,9 +72,12 @@ function Pareto({ datos }) {
   const corte = vitales === -1 ? barras.length - 1 : vitales;
   const linea = barras.map((c, i) => `${ml + bw * i + bw / 2},${yA(c.acum)}`).join(" ");
   const nCrit = datos.filter((c) => c.critico).length;
+  const peque = datos.length > 18;
   return (
     <>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", maxWidth: 760, height: "auto", display: "block" }} role="img" aria-label="Pareto de preguntas por brecha">
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+      <div style={{ flex: "1 1 480px", minWidth: 0, overflowX: "auto" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", minWidth: Math.min(W, 640), height: "auto", display: "block" }} role="img" aria-label="Pareto de preguntas por brecha">
         {[0, 25, 50, 75, 100].map((t) => <g key={t}><line x1={ml} x2={W - mr} y1={yA(t)} y2={yA(t)} stroke="#E2E6E5" strokeWidth="1" /><text x={W - mr + 6} y={yA(t) + 4} fontSize="10" fill="#5F5E5A">{t}%</text></g>)}
         {[0, tope / 2, tope].map((t) => <text key={t} x={ml - 6} y={yB(t) + 4} fontSize="10" fill="#5F5E5A" textAnchor="end">{t}</text>)}
         <line x1={ml} x2={W - mr} y1={yA(80)} y2={yA(80)} stroke="#D65511" strokeWidth="1.2" strokeDasharray="5 4" />
@@ -51,14 +85,17 @@ function Pareto({ datos }) {
         {barras.map((c, i) => (
           <g key={c.codigo}>
             <rect x={ml + bw * i + bw * 0.14} y={yB(c.brecha)} width={bw * 0.72} height={Math.max(1, yB(0) - yB(c.brecha))} fill={i <= corte ? "#00A5A2" : "#B7C2C0"} rx="2" />
-            <text x={ml + bw * i + bw / 2} y={yB(c.brecha) - 4} fontSize="10" fontWeight="700" fill="#1C3752" textAnchor="middle">{c.brecha}</text>
-            <text x={ml + bw * i + bw / 2} y={H - mb + 15} fontSize="10.5" fontWeight="700" fill="#1C3752" textAnchor="middle">{c.codigo}</text>
+            <text x={ml + bw * i + bw / 2} y={yB(c.brecha) - 4} fontSize={peque ? 8 : 10} fontWeight="700" fill="#1C3752" textAnchor="middle">{peque ? Math.round(c.brecha) : c.brecha}</text>
+            <text x={ml + bw * i + bw / 2} y={H - mb + 15} fontSize={peque ? 8.5 : 10.5} fontWeight="700" fill="#1C3752" textAnchor="middle">{c.codigo}</text>
           </g>
         ))}
         <polyline points={linea} fill="none" stroke="#1C3752" strokeWidth="2" strokeLinejoin="round" />
         {barras.map((c, i) => <circle key={c.codigo} cx={ml + bw * i + bw / 2} cy={yA(c.acum)} r="3.2" fill="#1C3752" />)}
         <text x={ml - 34} y={mt + ih / 2} fontSize="10" fill="#5F5E5A" transform={`rotate(-90 ${ml - 34} ${mt + ih / 2})`} textAnchor="middle">Brecha (pts)</text>
       </svg>
+      </div>
+      <PanelGeneral g={general} />
+      </div>
       <p style={{ fontSize: 13, margin: "6px 0 8px" }}>
         {corte + 1} pregunta{corte === 0 ? "" : "s"} de {datos.length} explica{corte === 0 ? "" : "n"} el {barras[corte].acum}% de la brecha total.
         {nCrit > 0 && <> {nCrit} de las {datos.length} con brecha {nCrit === 1 ? "es" : "son"} críticas.</>}
@@ -82,7 +119,7 @@ function Pareto({ datos }) {
           </tbody>
         </table>
       </div>
-      <p style={nota}>Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Línea: % acumulado. {datos.length > MAX_BARRAS ? `Se muestran las ${MAX_BARRAS} mayores de ${datos.length}.` : ""} «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
+      <p style={nota}>Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Línea: % acumulado. Se muestran todas las preguntas con brecha ({datos.length}). «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
     </>
   );
 }
@@ -106,6 +143,22 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
     const filas = total.map((b) => ({ nombre: b.clave, prom: b.promedio, n: b.n, serie: cols.map((c) => (c.mapa.has(b.clave) ? c.mapa.get(b.clave) : null)), delta: antes.has(b.clave) ? Math.round((b.promedio - antes.get(b.clave)) * 10) / 10 : null, antes: antes.get(b.clave) ?? null }))
       .sort((a, b) => a.prom - b.prom);
     return { cols, filas, semanal };
+  }, [evRango, previo]);
+
+  // ── Resultado general y mini evolución del índice ──────────────────
+  const general = useMemo(() => {
+    const prom = (l) => (l.length ? Math.round((l.reduce((s, e) => s + (e.resultado?.indice ?? 0), 0) / l.length) * 10) / 10 : null);
+    const indice = prom(evRango), previoI = prom(previo.ev);
+    const dist = { efectiva: 0, desarrollo: 0, intervencion: 0 };
+    evRango.forEach((e) => { const c = e.resultado?.clasificacion; if (c in dist) dist[c] += 1; });
+    const fechas = evRango.map(fechaCdR).sort();
+    const dias = fechas.length ? Math.round((new Date(`${fechas[fechas.length - 1]}T12:00:00`) - new Date(`${fechas[0]}T12:00:00`)) / 86400000) : 0;
+    const semanal = dias <= 70;
+    const lunes = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const g = new Map();
+    evRango.forEach((e) => { const f = fechaCdR(e); const k = semanal ? lunes(f) : f.slice(0, 7); g.set(k, [...(g.get(k) || []), e]); });
+    const serie = [...g.keys()].sort().slice(-12).map((k) => ({ etiqueta: semanal ? dd(k) : `${CORTOS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`, v: prom(g.get(k)) }));
+    return { indice, previo: previoI, delta: indice !== null && previoI !== null ? Math.round((indice - previoI) * 10) / 10 : null, dist, serie, n: evRango.length, semanal };
   }, [evRango, previo]);
 
   // ── Top 5 preguntas con mayor brecha ───────────────────────────────
@@ -196,7 +249,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
   useEffect(() => {
     if (!onDatos) return;
     onDatos({
-      evolucion, brechas, comp, opor, indice: indiceGen, nEval: evRango.length,
+      evolucion, brechas, comp, opor, general, indice: indiceGen, nEval: evRango.length,
       fb: { sesiones: fb.sesiones, conFb: fb.conFb, citas: fb.citas.map((e) => ({ lider: e.lider, referencia: referenciaEval(e, ""), fecha: dd(fechaCdR(e)), texto: (e.feedback.reunion || "").trim() })) },
     });
   });
@@ -245,7 +298,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
       )}
 
       <h3 style={h3}>3 · Pareto de preguntas por brecha</h3>
-      {brechas.length === 0 ? sinDatos : <Pareto datos={brechas} />}
+      {brechas.length === 0 ? sinDatos : <Pareto datos={brechas} general={general} />}
 
       <h3 style={h3}>4 · Compromisos de los líderes</h3>
       {comp.total === 0 ? <p style={{ color: "var(--texto-suave)", fontSize: 13.5 }}>No hay compromisos de mejora registrados en este periodo.</p> : (
