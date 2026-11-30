@@ -121,24 +121,45 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   const top = datos.brechas;
   if (!top.length) T(b, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
-    const labels = top.map((c) => c.codigo);
     const corte = (() => { const i = top.findIndex((c) => c.acum >= 80); return i === -1 ? top.length - 1 : i; })();
-    const muchas = top.length > 16;
-    b.addChart([
-      { type: pres.charts.BAR, data: [{ name: "Brecha (pts)", labels, values: top.map((c) => c.brecha) }], options: { chartColors: top.map((_, i) => (i <= corte ? C.teal : "B7C2C0")), barGapWidthPct: 30, showValue: !muchas, dataLabelPosition: "outEnd", dataLabelFontSize: 8, dataLabelFontFace: FONT, dataLabelColor: C.navy } },
-      { type: pres.charts.LINE, data: [{ name: "% acumulado", labels, values: top.map((c) => c.acum) }], options: { chartColors: [C.navy], lineSize: 2, lineDataSymbolSize: muchas ? 4 : 6, secondaryValAxis: true, secondaryCatAxis: true } },
-    ], {
-      x: 0.3, y: 1.15, w: 6.5, h: 3.95,
-      valAxes: [
-        { valAxisLabelFontSize: 8, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valGridLine: { color: "E2E6E5", size: 0.75 } },
-        { valAxisLabelFontSize: 8, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 25, valGridLine: { style: "none" } },
-      ],
-      catAxes: [
-        { catAxisLabelFontSize: muchas ? 7 : 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.navy },
-        { catAxisHidden: true },
-      ],
-      showLegend: true, legendPos: "b", legendFontSize: 9, legendFontFace: FONT, legendColor: C.navy,
+    // Pareto dibujado con formas (así el nombre de cada pregunta va dentro de su barra).
+    const px0 = 0.85, pw = 5.55, py0 = 1.45, ph = 3.05, base = py0 + ph;
+    const n = top.length, bw = pw / n, anchoBarra = bw * 0.74;
+    const tope = Math.max(10, Math.ceil(Math.max(...top.map((c) => c.brecha)) / 10) * 10);
+    const yB = (v) => base - (v / tope) * ph, yA = (v) => base - (v / 100) * ph;
+    [0, 25, 50, 75, 100].forEach((t) => {
+      b.addShape(pres.shapes.LINE, { x: px0, y: yA(t), w: pw, h: 0, line: { color: "E2E6E5", width: 0.75 } });
+      T(b, `${t}%`, { x: px0 + pw + 0.05, y: yA(t) - 0.09, w: 0.4, h: 0.18, fontSize: 7, color: C.gris, valign: "middle" });
     });
+    [0, tope / 2, tope].forEach((t) => T(b, String(t), { x: px0 - 0.42, y: yB(t) - 0.09, w: 0.37, h: 0.18, fontSize: 7, color: C.gris, align: "right", valign: "middle" }));
+    b.addShape(pres.shapes.LINE, { x: px0, y: yA(80), w: pw, h: 0, line: { color: C.naranja, width: 1, dashType: "dash" } });
+    T(b, "80 %", { x: px0 + 0.03, y: yA(80) - 0.2, w: 0.5, h: 0.18, fontSize: 7, bold: true, color: C.naranja });
+    const fsName = bw < 0.22 ? 6.5 : bw < 0.3 ? 7.5 : 8.5;
+    top.forEach((c, i) => {
+      const x = px0 + bw * i + (bw - anchoBarra) / 2, h = Math.max(0.02, base - yB(c.brecha)), cx = px0 + bw * i + bw / 2;
+      b.addShape(pres.shapes.RECTANGLE, { x, y: yB(c.brecha), w: anchoBarra, h, fill: { color: i <= corte ? C.teal : "B7C2C0" }, line: { color: i <= corte ? C.teal : "B7C2C0", width: 0 }, objectName: `barra ${c.codigo}` });
+      const maxCar = Math.floor((h * 72 - 8) / (fsName * 0.58));
+      if (maxCar >= 4 && h > 0.45) {
+        const t = c.nombre.length > maxCar ? `${c.nombre.slice(0, maxCar - 1).trim()}…` : c.nombre;
+        T(b, t, { x: cx - h / 2, y: yB(c.brecha) + h / 2 - anchoBarra / 2, w: h, h: anchoBarra, rotate: 270, fontSize: fsName, bold: true, color: C.blanco, align: "left", valign: "middle", objectName: `nombre ${c.codigo}` });
+      }
+      T(b, n > 18 ? String(Math.round(c.brecha)) : String(c.brecha), { x: cx - 0.2, y: yB(c.brecha) - 0.17, w: 0.4, h: 0.16, fontSize: n > 18 ? 6.5 : 7.5, bold: true, color: C.navy, align: "center", valign: "middle" });
+      T(b, c.codigo, { x: cx - bw / 2, y: base + 0.04, w: bw, h: 0.18, fontSize: n > 18 ? 6 : 7.5, bold: true, color: C.navy, align: "center", valign: "middle" });
+    });
+    // Línea de % acumulado
+    top.forEach((c, i) => {
+      const cx = px0 + bw * i + bw / 2, cy = yA(c.acum);
+      if (i < top.length - 1) {
+        const nx = px0 + bw * (i + 1) + bw / 2, ny = yA(top[i + 1].acum);
+        b.addShape(pres.shapes.LINE, { x: cx, y: Math.min(cy, ny), w: nx - cx, h: Math.abs(ny - cy), flipV: ny < cy, line: { color: C.navy, width: 2 }, objectName: "línea acumulado" });
+      }
+      b.addShape(pres.shapes.OVAL, { x: cx - 0.035, y: cy - 0.035, w: 0.07, h: 0.07, fill: { color: C.navy }, line: { color: C.navy, width: 0 } });
+    });
+    // Leyenda
+    b.addShape(pres.shapes.RECTANGLE, { x: 2.3, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.teal }, line: { color: C.teal, width: 0 } });
+    T(b, "Brecha (pts)", { x: 2.5, y: 4.75, w: 0.9, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    b.addShape(pres.shapes.LINE, { x: 3.6, y: 4.85, w: 0.25, h: 0, line: { color: C.navy, width: 2 } });
+    T(b, "% acumulado", { x: 3.9, y: 4.75, w: 1, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
     T(b, `${corte + 1} de ${top.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). Detalle en las láminas siguientes.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
 
     // Resultado general + mini evolución del índice
@@ -162,15 +183,33 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const PORP = 11;
     const nPag = Math.ceil(top.length / PORP);
     for (let pg = 0; pg < nPag; pg++) {
-      const d = nueva(`Brecha por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · ● = pregunta crítica");
-      const rows = [[th("#", "center"), th("Cód."), th("Pregunta"), th("Dimensión"), th("Logro", "center"), th("Brecha", "center"), th("Acum.", "center"), th("vs ant.", "center")]];
+      const d = nueva(`Brecha por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · ● = pregunta crítica · Semanal = evolución del logro de la pregunta por semana");
+      const rows = [[th("#", "center"), th("Cód."), th("Pregunta"), th("Dimensión"), th("Logro", "center"), th("Brecha", "center"), th("Acum.", "center"), th("vs ant.", "center"), th("Semanal", "center")]];
       top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => rows.push([
         tc(pg * PORP + i + 1, { align: "center", bold: true, fontSize: 8.5 }), tc(c.codigo, { bold: true, fontSize: 8.5 }),
         tc(corta(String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, 46) + (c.critico ? " ●" : ""), { fontSize: 8.5 }), tc(corta(c.bloque, 22), { fontSize: 8.5 }),
         tc(`${c.cumplimiento}%`, { align: "center", fontSize: 8.5, color: colorDim(c.cumplimiento) }), tc(`${c.brecha}`, { align: "center", bold: true, color: C.rojo, fontSize: 8.5 }),
-        tc(`${c.acum}%`, { align: "center", fontSize: 8.5 }), tc(flecha(c.delta), { align: "center", bold: true, color: colorFlecha(c.delta), fontSize: 8 }),
+        tc(`${c.acum}%`, { align: "center", fontSize: 8.5 }), tc(flecha(c.delta), { align: "center", bold: true, color: colorFlecha(c.delta), fontSize: 8 }), tc(""),
       ]));
-      d.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [0.4, 0.6, 3.2, 1.8, 0.7, 0.75, 0.775, 0.775], rowH: 0.3, border: borde, valign: "middle" });
+      const colW = [0.35, 0.55, 2.75, 1.5, 0.65, 0.7, 0.7, 0.7, 1.1];
+      d.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW, rowH: 0.3, border: borde, valign: "middle" });
+      // Mini gráfico de evolución semanal de cada pregunta (líneas dibujadas sobre la última columna)
+      const sx = 0.5 + colW.slice(0, 8).reduce((t, v) => t + v, 0) + 0.12, sw = colW[8] - 0.24;
+      top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => {
+        const v = (c.serie || []).map((x, k) => ({ x, k })).filter((o) => o.x !== null);
+        const cy = 1.2 + 0.3 * (i + 1) + 0.15;
+        if (v.length < 2) return T(d, "—", { x: sx, y: cy - 0.1, w: sw, h: 0.2, fontSize: 8, color: C.gris, align: "center", valign: "middle" });
+        const lo = Math.max(0, Math.min(...v.map((o) => o.x)) - 5), hi = Math.min(100, Math.max(...v.map((o) => o.x)) + 5);
+        const total = (c.serie || []).length - 1 || 1;
+        const pt = (o) => [sx + (o.k / total) * sw, cy + 0.1 - ((o.x - lo) / (hi - lo || 1)) * 0.2];
+        v.forEach((o, j) => {
+          if (j === v.length - 1) return;
+          const [x1, y1] = pt(o), [x2, y2] = pt(v[j + 1]);
+          d.addShape(pres.shapes.LINE, { x: x1, y: Math.min(y1, y2), w: Math.max(0.001, x2 - x1), h: Math.abs(y2 - y1), flipV: y2 < y1, line: { color: C.teal, width: 1.5 } });
+        });
+        const [ex, ey] = pt(v[v.length - 1]);
+        d.addShape(pres.shapes.OVAL, { x: ex - 0.035, y: ey - 0.035, w: 0.07, h: 0.07, fill: { color: C.teal }, line: { color: C.teal, width: 0 } });
+      });
     }
   }
 

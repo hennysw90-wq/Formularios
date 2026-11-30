@@ -13,10 +13,10 @@ const dd = (iso) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
 const flecha = (d) => (d === null || d === undefined ? "" : d > 0.4 ? `▲ +${d.toFixed(1)}` : d < -0.4 ? `▼ ${d.toFixed(1)}` : "＝");
 const colorFlecha = (d, bajaEsBueno = false) => (d === null || d === undefined || Math.abs(d) <= 0.4 ? "#888780" : (d > 0) !== bajaEsBueno ? "#0f6e56" : "#993c1d");
 
-function Spark({ valores, w = 90, h = 24 }) {
+function Spark({ valores, w = 90, h = 24, auto = false }) {
   const v = valores.filter((x) => x !== null);
   if (v.length < 2) return <span style={{ color: "#B4B2A9" }}>—</span>;
-  const min = Math.min(...v, 0), max = Math.max(...v, 100);
+  const min = auto ? Math.max(0, Math.min(...v) - 5) : Math.min(...v, 0), max = auto ? Math.min(100, Math.max(...v) + 5) : Math.max(...v, 100);
   const pts = valores.map((x, i) => (x === null ? null : [(i * (w - 6)) / Math.max(1, valores.length - 1) + 3, h - 3 - ((x - min) / (max - min || 1)) * (h - 6)])).filter(Boolean);
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
@@ -62,7 +62,7 @@ function PanelGeneral({ g }) {
 
 function Pareto({ datos, general }) {
   const barras = datos; // todas las preguntas con brecha
-  const W = Math.max(520, 40 + 22 * datos.length), H = 270, ml = 44, mr = 44, mt = 14, mb = 34;
+  const W = Math.max(560, 40 + 30 * datos.length), H = 340, ml = 44, mr = 44, mt = 14, mb = 34;
   const iw = W - ml - mr, ih = H - mt - mb;
   const tope = Math.max(10, Math.ceil(Math.max(...barras.map((c) => c.brecha)) / 10) * 10);
   const bw = iw / barras.length;
@@ -83,14 +83,21 @@ function Pareto({ datos, general }) {
         <line x1={ml} x2={W - mr} y1={yA(80)} y2={yA(80)} stroke="#D65511" strokeWidth="1.2" strokeDasharray="5 4" />
         <text x={ml + 4} y={yA(80) - 4} fontSize="10" fill="#D65511" fontWeight="700">80 %</text>
         {barras.map((c, i) => (
-          <g key={c.codigo}>
+          <g key={c.clave}>
             <rect x={ml + bw * i + bw * 0.14} y={yB(c.brecha)} width={bw * 0.72} height={Math.max(1, yB(0) - yB(c.brecha))} fill={i <= corte ? "#00A5A2" : "#B7C2C0"} rx="2" />
+            {(() => {
+              const alto = yB(0) - yB(c.brecha), fs = bw < 22 ? 8.5 : 10, cx = ml + bw * i + bw / 2;
+              const maxCar = Math.floor((alto - 8) / (fs * 0.56));
+              if (maxCar < 4) return null;
+              const t = c.nombre.length > maxCar ? `${c.nombre.slice(0, maxCar - 1).trim()}…` : c.nombre;
+              return <text x={cx + fs * 0.35} y={yB(0) - 6} fontSize={fs} fontWeight="600" fill="#fff" transform={`rotate(-90 ${cx + fs * 0.35} ${yB(0) - 6})`}>{t}</text>;
+            })()}
             <text x={ml + bw * i + bw / 2} y={yB(c.brecha) - 4} fontSize={peque ? 8 : 10} fontWeight="700" fill="#1C3752" textAnchor="middle">{peque ? Math.round(c.brecha) : c.brecha}</text>
             <text x={ml + bw * i + bw / 2} y={H - mb + 15} fontSize={peque ? 8.5 : 10.5} fontWeight="700" fill="#1C3752" textAnchor="middle">{c.codigo}</text>
           </g>
         ))}
         <polyline points={linea} fill="none" stroke="#1C3752" strokeWidth="2" strokeLinejoin="round" />
-        {barras.map((c, i) => <circle key={c.codigo} cx={ml + bw * i + bw / 2} cy={yA(c.acum)} r="3.2" fill="#1C3752" />)}
+        {barras.map((c, i) => <circle key={c.clave} cx={ml + bw * i + bw / 2} cy={yA(c.acum)} r="3.2" fill="#1C3752" />)}
         <text x={ml - 34} y={mt + ih / 2} fontSize="10" fill="#5F5E5A" transform={`rotate(-90 ${ml - 34} ${mt + ih / 2})`} textAnchor="middle">Brecha (pts)</text>
       </svg>
       </div>
@@ -102,10 +109,10 @@ function Pareto({ datos, general }) {
       </p>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th style={th}>#</th><th style={th}>Pregunta</th><th style={th}>Dimensión</th><th style={{ ...th, textAlign: "center" }}>Logro</th><th style={{ ...th, textAlign: "center" }}>Brecha</th><th style={{ ...th, textAlign: "center" }}>% acumulado</th><th style={{ ...th, textAlign: "center" }}>Líderes</th><th style={{ ...th, textAlign: "center" }}>vs anterior</th></tr></thead>
+          <thead><tr><th style={th}>#</th><th style={th}>Pregunta</th><th style={th}>Dimensión</th><th style={{ ...th, textAlign: "center" }}>Logro</th><th style={{ ...th, textAlign: "center" }}>Brecha</th><th style={{ ...th, textAlign: "center" }}>% acumulado</th><th style={{ ...th, textAlign: "center" }}>Líderes</th><th style={{ ...th, textAlign: "center" }}>vs anterior</th><th style={{ ...th, textAlign: "center" }}>Evolución semanal</th></tr></thead>
           <tbody>
             {barras.map((c, i) => (
-              <tr key={c.codigo}>
+              <tr key={c.clave}>
                 <td style={{ ...td, fontWeight: 800 }}>{i + 1}</td>
                 <td style={{ ...td, fontWeight: 700 }}>{c.clave}{c.critico ? <span style={{ color: "#993c1d", fontSize: 11.5 }}> · crítico</span> : null}</td>
                 <td style={td}>{c.bloque}</td>
@@ -114,12 +121,13 @@ function Pareto({ datos, general }) {
                 <td style={num}>{c.acum}%</td>
                 <td style={num}>{c.lideres}</td>
                 <td style={{ ...num, fontWeight: 700, color: colorFlecha(c.delta) }}>{c.delta === null ? "—" : flecha(c.delta)}</td>
+                <td style={num}><Spark valores={c.serie || []} auto /></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p style={nota}>Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Línea: % acumulado. Se muestran todas las preguntas con brecha ({datos.length}). «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
+      <p style={nota}>Evolución semanal: logro de la pregunta en cada semana (últimas 12 con evaluaciones). Brecha = 100 % menos el logro promedio de la pregunta (2 = 100 %, 1 = 50 %, 0 = 0 %; N/A no cuenta). Barras turquesa: las preguntas que explican hasta el 80 % de la brecha total (donde conviene actuar primero). Línea: % acumulado. Se muestran todas las preguntas con brecha ({datos.length}). «Líderes» = líderes distintos con la pregunta bajo el máximo.</p>
     </>
   );
 }
@@ -164,17 +172,24 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
   // ── Top 5 preguntas con mayor brecha ───────────────────────────────
   const brechas = useMemo(() => {
     if (!evRango.length) return [];
-    const antes = new Map(porCriterio(previo.ev).map((c) => [c.codigo, c.cumplimiento]));
+    const antes = new Map(porCriterio(previo.ev).map((c) => [c.clave, c.cumplimiento]));
+    const lunesDe = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const porSemana = new Map();
+    evRango.forEach((e) => { const k = lunesDe(fechaCdR(e)); porSemana.set(k, [...(porSemana.get(k) || []), e]); });
+    const claves = [...porSemana.keys()].sort().slice(-12);
+    const semanas = claves.map((k) => `${k.slice(8, 10)}-${k.slice(5, 7)}`);
+    const cumpSemana = claves.map((k) => new Map(porCriterio(porSemana.get(k)).map((c) => [c.clave, c.cumplimiento])));
     const lideresPorCriterio = new Map();
     evRango.forEach((e) => (e.formulario?.bloques || []).forEach((b) => b.criterios.forEach((c) => {
       const r = e.respuestas?.[c.codigo];
       if (!r || r.nivel === "NA" || r.nivel === "" || r.nivel === undefined || Number(r.nivel) >= 2) return;
-      const s = lideresPorCriterio.get(c.codigo) || new Set();
+      const kc = `${c.codigo} · ${c.nombre}`;
+      const s = lideresPorCriterio.get(kc) || new Set();
       s.add(norm(e.lider) || "(sin líder)");
-      lideresPorCriterio.set(c.codigo, s);
+      lideresPorCriterio.set(kc, s);
     })));
     return porCriterio(evRango)
-      .map((c) => ({ ...c, brecha: Math.round((100 - c.cumplimiento) * 10) / 10, lideres: (lideresPorCriterio.get(c.codigo) || new Set()).size, delta: antes.has(c.codigo) ? Math.round((c.cumplimiento - antes.get(c.codigo)) * 10) / 10 : null }))
+      .map((c) => ({ ...c, brecha: Math.round((100 - c.cumplimiento) * 10) / 10, nombre: String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, lideres: (lideresPorCriterio.get(c.clave) || new Set()).size, delta: antes.has(c.clave) ? Math.round((c.cumplimiento - antes.get(c.clave)) * 10) / 10 : null, serie: cumpSemana.map((m) => (m.has(c.clave) ? m.get(c.clave) : null)), semanas }))
       .filter((c) => c.brecha > 0)
       .sort((a, b) => b.brecha - a.brecha || b.n - a.n)
       .map((c, _i, arr) => ({ ...c, _tot: arr.reduce((t, x) => t + x.brecha, 0) }))
