@@ -93,7 +93,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const rows = [[th("Evaluador"), th("Área"), th("Hechas / exigidas", "center"), th("%", "center")]];
     filas.slice(pg * POR, pg * POR + POR).forEach((f) => rows.push([
       tc(corta(f.nombre, 34), { bold: true }), tc(corta(f.area, 30)),
-      tc(`${f.hechas} / ${f.exigido}${f.reales > f.hechas ? ` (${f.reales} hechas)` : ""}`, { align: "center" }),
+      tc(`${f.hechas} / ${f.exigido}${f.reales > f.hechas ? ` (+${f.reales - f.hechas} adicional${f.reales - f.hechas === 1 ? "" : "es"})` : ""}`, { align: "center" }),
       tc(f.porcentaje === null ? "—" : `${f.porcentaje}%`, { align: "center", bold: true, color: colorCump(f.porcentaje) }),
     ]));
     if (pg === paginas - 1) rows.push([tc("Total", { bold: true }), tc(""), tc(`${cump.hechas} / ${cump.exigido}`, { align: "center", bold: true }), tc(cump.general === null ? "—" : `${cump.general}%`, { align: "center", bold: true, color: colorCump(cump.general) })]);
