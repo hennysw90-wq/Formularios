@@ -123,19 +123,21 @@ export function fechaLocal(iso) {
  *   exigidoVencido → solo los periodos que ya cerraron (lo que ya se debe)
  * `hechas` = lista de { periodo, fecha } (una por CdR enviada).
  */
-export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahora = new Date(), hasta = "", controlHasta = "", fechas = [], estricto = false) {
+export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahora = new Date(), hasta = "", controlHasta = "", fechas = [], estricto = false, rango = null) {
   if (frecuencia === "programada") cantidad = 1; // una evaluación por fecha programada
   // controlHasta (exclusivo): fin de un tramo del historial; los periodos que cierran ese día o después ya no le tocan.
   const tope = controlHasta ? fechaLocal(controlHasta) : null;
   if (tope) tope.setHours(0, 0, 0, 0);
-  const lista = hechas || [];
-  const periodos = periodosDelMes(frecuencia, anio, mes, fechas);
+  // rango {desde, hasta} (AAAA-MM-DD, opcional): solo cuenta lo que cierra o se hizo dentro de esas fechas.
+  const enRango = (iso) => !rango || ((!rango.desde || iso >= rango.desde) && (!rango.hasta || iso <= rango.hasta));
+  const lista = (hechas || []).filter((r) => enRango(String(r.fecha || "").slice(0, 10)) || !rango);
+  const periodos = periodosDelMes(frecuencia, anio, mes, fechas).filter((p) => enRango(hoyLocalISO(p.cierra)));
 
   // "Una sola vez" con plazo: se exige en el mes en que vence el plazo, contando lo hecho dentro del rango.
   // Mientras el plazo no termina no cuenta como atraso.
   if (periodos.length === 0 && hasta) {
     const h = fechaLocal(hasta);
-    if (!h || h.getFullYear() !== anio || h.getMonth() !== mes) return { hechas: 0, reales: 0, exigido: 0, exigidoVencido: 0 };
+    if (!h || h.getFullYear() !== anio || h.getMonth() !== mes || !enRango(hasta)) return { hechas: 0, reales: 0, exigido: 0, exigidoVencido: 0 };
     const n = lista.filter((r) => dentroDelPlazo(r.fecha, desde, hasta)).length;
     const vencido = hoyLocalISO(ahora) > hasta;
     return { hechas: Math.min(n, cantidad), reales: n, exigido: cantidad, exigidoVencido: vencido ? cantidad : 0 };
@@ -402,7 +404,7 @@ export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()
 }
 
 /** Una fila por persona para un mes: el detalle de cada asignación y el total. */
-export function filaDeEvaluador(persona, asignaciones, evals, anio, mes, ahora = new Date()) {
+export function filaDeEvaluador(persona, asignaciones, evals, anio, mes, ahora = new Date(), rango = null) {
   const detalle = asignacionesConHistorialDe(asignaciones, persona).map((a0) => {
     // Lo vigente hoy (o el último tramo donde estuvo) para mostrar; el cálculo suma tramo por tramo.
     const a = ultimoTramoDe(a0, persona);
@@ -411,7 +413,7 @@ export function filaDeEvaluador(persona, asignaciones, evals, anio, mes, ahora =
     const cantidad = frecuencia === "programada" ? 1 : Math.max(1, Number(p.cantidad) || 1);
     const hechas = hechasEnAsignacion(a, p, evals, frecuencia);
     const hasta = frecuencia === "unica" ? p.hasta || "" : "";
-    const c = celdaConHistorial(a0, persona, evals, anio, mes, ahora);
+    const c = celdaConHistorial(a0, persona, evals, anio, mes, ahora, rango);
     const periodo = periodoVigente(frecuencia, ahora, p.fechas, soloElDia(a));
     const enCurso =
       frecuencia === "unica"
@@ -544,7 +546,7 @@ export function ultimoTramoDe(a, persona) {
   return [...tramosDe(a)].reverse().find((t) => (t.personas || []).some((p) => esLaPersona(p, persona))) || a;
 }
 /** Celda del mes sumando todos los tramos donde la persona estuvo, cada uno con sus reglas. */
-export function celdaConHistorial(a, persona, evals, anio, mes, ahora = new Date()) {
+export function celdaConHistorial(a, persona, evals, anio, mes, ahora = new Date(), rango = null) {
   const total = { hechas: 0, reales: 0, exigido: 0, exigidoVencido: 0 };
   tramosDe(a).forEach((t) => {
     const p = (t.personas || []).find((x) => esLaPersona(x, persona));
@@ -558,7 +560,7 @@ export function celdaConHistorial(a, persona, evals, anio, mes, ahora = new Date
       d.setDate(d.getDate() - 1);
       hasta = hoyLocalISO(d);
     }
-    const c = celdaDelMes(frecuencia, cantidad, desdeDelTramo(t, p), hechas, anio, mes, ahora, hasta, t._hasta, p.fechas, soloElDia(t));
+    const c = celdaDelMes(frecuencia, cantidad, desdeDelTramo(t, p), hechas, anio, mes, ahora, hasta, t._hasta, p.fechas, soloElDia(t), rango);
     total.hechas += c.hechas;
     total.reales += c.reales;
     total.exigido += c.exigido;

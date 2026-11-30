@@ -15,25 +15,46 @@ const idx = (anio, mes) => anio * 12 + mes;
  */
 export default function InformeEjecutivo({ asignaciones, todas, usuarios, formularioId = "", formularioNombre = "" }) {
   const hoy = new Date();
-  const [desde, setDesde] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() });
-  const [hasta, setHasta] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() });
-  const anios = [hoy.getFullYear() - 1, hoy.getFullYear()];
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const hoyISO = iso(hoy);
+  const [desde, setDesde] = useState(iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)));
+  const [hasta, setHasta] = useState(hoyISO);
 
   function atajo(k) {
     const a = hoy.getFullYear(), m = hoy.getMonth();
-    const d = (n) => { const x = new Date(a, m - n, 1); return { anio: x.getFullYear(), mes: x.getMonth() }; };
-    if (k === "mes") { setDesde(d(0)); setHasta(d(0)); }
-    else if (k === "ant") { setDesde(d(1)); setHasta(d(1)); }
-    else if (k === "3m") { setDesde(d(2)); setHasta(d(0)); }
-    else if (k === "anio") { setDesde({ anio: a, mes: 0 }); setHasta(d(0)); }
+    const fin = (y, mm) => iso(new Date(y, mm + 1, 0));
+    if (k === "mes") { setDesde(iso(new Date(a, m, 1))); setHasta(hoyISO); }
+    else if (k === "ant") { setDesde(iso(new Date(a, m - 1, 1))); setHasta(fin(a, m - 1)); }
+    else if (k === "7d") { setDesde(iso(new Date(a, m, hoy.getDate() - 6))); setHasta(hoyISO); }
+    else if (k === "3m") { setDesde(iso(new Date(a, m - 2, 1))); setHasta(hoyISO); }
+    else if (k === "anio") { setDesde(`${a}-01-01`); setHasta(hoyISO); }
   }
 
+  // Periodo por tipo: mes, trimestre, semestre, año o fechas libres.
+  const [tipo, setTipo] = useState("fechas");
+  const [pAnio, setPAnio] = useState(hoy.getFullYear());
+  const [pMes, setPMes] = useState(hoy.getMonth());
+  const [pTri, setPTri] = useState(Math.floor(hoy.getMonth() / 3));
+  const [pSem, setPSem] = useState(Math.floor(hoy.getMonth() / 6));
+  function aplicar(t, y, m, q, h) {
+    const fin = (yy, mm) => iso(new Date(yy, mm + 1, 0));
+    if (t === "mes") { setDesde(iso(new Date(y, m, 1))); setHasta(fin(y, m)); }
+    else if (t === "tri") { setDesde(iso(new Date(y, q * 3, 1))); setHasta(fin(y, q * 3 + 2)); }
+    else if (t === "sem") { setDesde(iso(new Date(y, h * 6, 1))); setHasta(fin(y, h * 6 + 5)); }
+    else if (t === "anio") { setDesde(`${y}-01-01`); setHasta(`${y}-12-31`); }
+  }
+  const cambiar = (t, y = pAnio, m = pMes, q = pTri, h = pSem) => { setTipo(t); setPAnio(y); setPMes(m); setPTri(q); setPSem(h); aplicar(t, y, m, q, h); };
+  const aniosSel = [hoy.getFullYear() - 2, hoy.getFullYear() - 1, hoy.getFullYear()];
+
+  const rangoValido = !!desde && !!hasta && desde <= hasta;
   const meses = useMemo(() => {
+    if (!rangoValido) return [];
     const out = [];
-    for (let i = idx(desde.anio, desde.mes); i <= idx(hasta.anio, hasta.mes) && out.length < 24; i++) out.push({ anio: Math.floor(i / 12), mes: i % 12 });
+    const [ya, ym] = desde.split("-").map(Number);
+    const [za, zm] = hasta.split("-").map(Number);
+    for (let i = idx(ya, ym - 1); i <= idx(za, zm - 1) && out.length < 24; i++) out.push({ anio: Math.floor(i / 12), mes: i % 12 });
     return out;
-  }, [desde, hasta]);
-  const rangoValido = idx(desde.anio, desde.mes) <= idx(hasta.anio, hasta.mes);
+  }, [desde, hasta, rangoValido]);
 
   const lista = useMemo(() => (asignaciones || []).filter((a) => !formularioId || a.formularioId === formularioId), [asignaciones, formularioId]);
 
@@ -49,7 +70,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     if (!rangoValido) return [];
     return [...personas.values()]
       .map((p) => {
-        const porMes = meses.map(({ anio, mes }) => filaDeEvaluador(p, lista, todas || [], anio, mes, hoy));
+        const porMes = meses.map(({ anio, mes }) => filaDeEvaluador(p, lista, todas || [], anio, mes, hoy, { desde, hasta }));
         const exigido = porMes.reduce((s, f) => s + f.exigido, 0);
         const hechas = porMes.reduce((s, f) => s + f.hechas, 0);
         const reales = porMes.reduce((s, f) => s + f.reales, 0);
@@ -58,7 +79,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
       .filter((f) => f.exigido > 0)
       .sort((x, y) => (x.porcentaje ?? 999) - (y.porcentaje ?? 999) || x.nombre.localeCompare(y.nombre, "es"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lista, todas, usuarios, meses, rangoValido]);
+  }, [lista, todas, usuarios, meses, rangoValido, desde, hasta]);
 
   const exigido = filas.reduce((s, f) => s + f.exigido, 0);
   const hechas = filas.reduce((s, f) => s + f.hechas, 0);
@@ -73,10 +94,10 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     return { e, h, p: pct(h, e) };
   });
 
-  const etiquetaMes = ({ anio, mes }) => `${MESES[mes]} ${anio}`;
-  const periodo = !rangoValido ? "" : meses.length === 1 ? etiquetaMes(meses[0]) : `${etiquetaMes(meses[0])} – ${etiquetaMes(meses[meses.length - 1])}`;
+  const fmt = (i) => { const [y, m, d] = i.split("-"); return `${d}-${m}-${y}`; };
+  const periodo = !rangoValido ? "" : `del ${fmt(desde)} al ${fmt(hasta)}`;
 
-  const frase = general === null ? "" : `En ${periodo} se confirmaron ${hechas} de ${exigido} asignaciones exigidas (${general}%).` +
+  const frase = general === null ? "" : `Entre el ${fmt(desde)} y el ${fmt(hasta)} se confirmaron ${hechas} de ${exigido} asignaciones exigidas (${general}%).` +
     ` ${verde} evaluador${verde === 1 ? "" : "es"} en verde, ${ambar} en ámbar y ${rojo} en rojo.` +
     (rojo ? ` Más atrasados: ${filas.filter((f) => f.porcentaje < 80).slice(0, 3).map((f) => `${f.nombre} (${f.porcentaje}%)`).join(", ")}.` : "");
 
@@ -93,7 +114,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     const url = URL.createObjectURL(new Blob(["﻿" + t], { type: "text/csv;charset=utf-8;" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `informe-cumplimiento-${desde.anio}-${desde.mes + 1}_${hasta.anio}-${hasta.mes + 1}.csv`;
+    a.download = `informe-cumplimiento-${desde}_${hasta}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -105,17 +126,31 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
       <style>{`@media print { body * { visibility: hidden !important; } #informe-ejecutivo, #informe-ejecutivo * { visibility: visible !important; } #informe-ejecutivo { position: absolute; left: 0; top: 0; width: 100%; } .no-imprimir { display: none !important; } }`}</style>
       <div className="ca-card no-imprimir" style={{ marginBottom: 14, display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
+          <div className="ca-label">Periodo</div>
+          <select style={sel} value={tipo} onChange={(e) => (e.target.value === "fechas" ? setTipo("fechas") : cambiar(e.target.value))}>
+            <option value="fechas">Rango de fechas</option>
+            <option value="mes">Mes específico</option>
+            <option value="tri">Trimestre</option>
+            <option value="sem">Semestre</option>
+            <option value="anio">Año completo</option>
+          </select>
+        </div>
+        {tipo === "mes" && <div><div className="ca-label">Mes</div><select style={sel} value={pMes} onChange={(e) => cambiar("mes", pAnio, Number(e.target.value))}>{MESES.map((m, i) => <option key={m} value={i}>{m}</option>)}</select></div>}
+        {tipo === "tri" && <div><div className="ca-label">Trimestre</div><select style={sel} value={pTri} onChange={(e) => cambiar("tri", pAnio, pMes, Number(e.target.value))}>{["T1 · ene–mar", "T2 · abr–jun", "T3 · jul–sep", "T4 · oct–dic"].map((t, i) => <option key={t} value={i}>{t}</option>)}</select></div>}
+        {tipo === "sem" && <div><div className="ca-label">Semestre</div><select style={sel} value={pSem} onChange={(e) => cambiar("sem", pAnio, pMes, pTri, Number(e.target.value))}>{["S1 · ene–jun", "S2 · jul–dic"].map((t, i) => <option key={t} value={i}>{t}</option>)}</select></div>}
+        {tipo !== "fechas" && <div><div className="ca-label">Año</div><select style={sel} value={pAnio} onChange={(e) => cambiar(tipo, Number(e.target.value))}>{aniosSel.map((x) => <option key={x}>{x}</option>)}</select></div>}
+        {tipo === "fechas" && <>
+        <div>
           <div className="ca-label">Desde</div>
-          <select style={sel} value={desde.mes} onChange={(e) => setDesde({ ...desde, mes: Number(e.target.value) })}>{MESES.map((m, i) => <option key={m} value={i}>{m}</option>)}</select>{" "}
-          <select style={sel} value={desde.anio} onChange={(e) => setDesde({ ...desde, anio: Number(e.target.value) })}>{anios.map((x) => <option key={x}>{x}</option>)}</select>
+          <input type="date" style={sel} value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} />
         </div>
         <div>
           <div className="ca-label">Hasta</div>
-          <select style={sel} value={hasta.mes} onChange={(e) => setHasta({ ...hasta, mes: Number(e.target.value) })}>{MESES.map((m, i) => <option key={m} value={i}>{m}</option>)}</select>{" "}
-          <select style={sel} value={hasta.anio} onChange={(e) => setHasta({ ...hasta, anio: Number(e.target.value) })}>{anios.map((x) => <option key={x}>{x}</option>)}</select>
+          <input type="date" style={sel} value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} />
         </div>
+        </>}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {[["mes", "Este mes"], ["ant", "Mes anterior"], ["3m", "Últimos 3 meses"], ["anio", "Año en curso"]].map(([k, t]) => <button key={k} type="button" style={chip} onClick={() => atajo(k)}>{t}</button>)}
+          {[["7d", "Últimos 7 días"], ["mes", "Este mes"], ["ant", "Mes anterior"], ["3m", "Últimos 3 meses"], ["anio", "Año en curso"]].map(([k, t]) => <button key={k} type="button" style={chip} onClick={() => { setTipo("fechas"); atajo(k); }}>{t}</button>)}
         </div>
         <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
           <button type="button" style={chip} disabled={!filas.length} onClick={csv}>⬇ CSV</button>
@@ -123,14 +158,14 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         </div>
       </div>
 
-      {!rangoValido && <p style={{ color: "#993c1d", fontWeight: 700 }}>El mes «Desde» debe ser anterior o igual al «Hasta».</p>}
-      {meses.length >= 24 && <p style={{ color: "#ba7517", fontSize: 13 }}>Se muestran como máximo 24 meses.</p>}
+      {!rangoValido && <p style={{ color: "#993c1d", fontWeight: 700 }}>La fecha «Desde» debe ser anterior o igual a «Hasta».</p>}
+      {meses.length >= 24 && <p style={{ color: "#ba7517", fontSize: 13 }}>Se consideran como máximo 24 meses.</p>}
 
       {rangoValido && (
         <div id="informe-ejecutivo" className="ca-card" style={{ padding: "18px 20px" }}>
           <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: "#5F5E5A" }}>Informe ejecutivo · Cumplimiento de asignaciones</div>
           <h2 style={{ margin: "2px 0 2px", fontSize: 20 }}>{formularioNombre || "Todos los formularios"}</h2>
-          <div style={{ fontSize: 13.5, color: "#5F5E5A", marginBottom: 14, textTransform: "capitalize" }}>{periodo}</div>
+          <div style={{ fontSize: 13.5, color: "#5F5E5A", marginBottom: 14, textTransform: "none" }}>{periodo}</div>
 
           {filas.length === 0 ? (
             <p style={{ color: "var(--texto-suave)" }}>No hay asignaciones con exigencia en este periodo.</p>
@@ -183,7 +218,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
                   </tbody>
                 </table>
               </div>
-              <p style={{ fontSize: 11.5, color: "#888780", margin: "10px 0 0" }}>Semáforo: 95–100 % verde · 80–95 % ámbar · bajo 80 % rojo. «Hechas» cuenta hasta lo exigido; lo realizado de más se muestra entre paréntesis. El mes en curso no castiga antes de tiempo.</p>
+              <p style={{ fontSize: 11.5, color: "#888780", margin: "10px 0 0" }}>Semáforo: 95–100 % verde · 80–95 % ámbar · bajo 80 % rojo. «Hechas» cuenta hasta lo exigido; lo realizado de más se muestra entre paréntesis. Cada periodo (semana, quincena, mes o fecha programada) cuenta según el día en que cierra, dentro del rango. Lo que aún no vence no castiga.</p>
             </>
           )}
         </div>
