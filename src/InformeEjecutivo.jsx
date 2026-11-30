@@ -1,5 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { filaDeEvaluador, esLaPersona, tramosDe } from "./asignaciones.js";
+import { fechaCdR } from "./estadisticas.js";
+import InformeSecciones from "./InformeSecciones.jsx";
+import { listarCierres } from "./compromisosLider.js";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -55,6 +58,21 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     for (let i = idx(ya, ym - 1); i <= idx(za, zm - 1) && out.length < 24; i++) out.push({ anio: Math.floor(i / 12), mes: i % 12 });
     return out;
   }, [desde, hasta, rangoValido]);
+
+  const [cierres, setCierres] = useState(new Map());
+  useEffect(() => listarCierres(setCierres, () => {}), []);
+
+  // Evaluaciones enviadas del formulario elegido: las del rango y las del periodo anterior de igual largo.
+  const base = useMemo(() => (todas || []).filter((e) => e.estado === "enviada" && !e.anulada && (!formularioId || e.formularioId === formularioId)), [todas, formularioId]);
+  const sumarDias = (isoF, n) => { const d = new Date(`${isoF}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+  const evRango = useMemo(() => (rangoValido ? base.filter((e) => { const f = fechaCdR(e); return f >= desde && f <= hasta; }) : []), [base, desde, hasta, rangoValido]);
+  const previo = useMemo(() => {
+    if (!rangoValido) return { desde: "", hasta: "", ev: [] };
+    const dias = Math.round((new Date(`${hasta}T12:00:00`) - new Date(`${desde}T12:00:00`)) / 86400000) + 1;
+    const h = sumarDias(desde, -1), d = sumarDias(desde, -dias);
+    return { desde: d, hasta: h, ev: base.filter((e) => { const f = fechaCdR(e); return f >= d && f <= h; }) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, desde, hasta, rangoValido]);
 
   const lista = useMemo(() => (asignaciones || []).filter((a) => !formularioId || a.formularioId === formularioId), [asignaciones, formularioId]);
 
@@ -187,10 +205,11 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
 
       {rangoValido && (
         <div id="informe-ejecutivo" className="ca-card" style={{ padding: "18px 20px" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: "#5F5E5A" }}>Informe ejecutivo · Cumplimiento de asignaciones</div>
+          <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: "#5F5E5A" }}>Informe ejecutivo</div>
           <h2 style={{ margin: "2px 0 2px", fontSize: 20 }}>{formularioNombre || "Todos los formularios"}</h2>
           <div style={{ fontSize: 13.5, color: "#5F5E5A", marginBottom: 14, textTransform: "none" }}>{periodo}</div>
 
+          <h3 style={{ fontSize: 15, margin: "0 0 8px" }}>1 · Cumplimiento de asignaciones</h3>
           {filas.length === 0 ? (
             <p style={{ color: "var(--texto-suave)" }}>No hay asignaciones con exigencia en este periodo.</p>
           ) : (
@@ -245,6 +264,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
               <p style={{ fontSize: 11.5, color: "#888780", margin: "10px 0 0" }}>Semáforo: 95–100 % verde · 80–95 % ámbar · bajo 80 % rojo. «Hechas» cuenta hasta lo exigido; lo realizado de más se muestra entre paréntesis. Cada periodo (semana, quincena, mes o fecha programada) cuenta según el día en que cierra, dentro del rango. Lo que aún no vence no castiga.</p>
             </>
           )}
+          <InformeSecciones evRango={evRango} previo={previo} base={base} desde={desde} hasta={hasta} cierres={cierres} />
         </div>
       )}
     </div>

@@ -123,7 +123,7 @@ export function fechaLocal(iso) {
  *   exigidoVencido → solo los periodos que ya cerraron (lo que ya se debe)
  * `hechas` = lista de { periodo, fecha } (una por CdR enviada).
  */
-export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahora = new Date(), hasta = "", controlHasta = "", fechas = [], estricto = false, rango = null) {
+export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahora = new Date(), hasta = "", controlHasta = "", fechas = [], estricto = false, rango = null, exceptuadas = null) {
   if (frecuencia === "programada") cantidad = 1; // una evaluación por fecha programada
   // controlHasta (exclusivo): fin de un tramo del historial; los periodos que cierran ese día o después ya no le tocan.
   const tope = controlHasta ? fechaLocal(controlHasta) : null;
@@ -131,7 +131,8 @@ export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahor
   // rango {desde, hasta} (AAAA-MM-DD, opcional): solo cuenta lo que cierra o se hizo dentro de esas fechas.
   const enRango = (iso) => !rango || ((!rango.desde || iso >= rango.desde) && (!rango.hasta || iso <= rango.hasta));
   const lista = (hechas || []).filter((r) => enRango(String(r.fecha || "").slice(0, 10)) || !rango);
-  const periodos = periodosDelMes(frecuencia, anio, mes, fechas).filter((p) => enRango(hoyLocalISO(p.cierra)));
+  const periodos = periodosDelMes(frecuencia, anio, mes, fechas).filter((p) => enRango(hoyLocalISO(p.cierra)))
+    .filter((p) => !(exceptuadas && exceptuadas.has(p.clave))); // días de calendario eliminados (justificados): no se exigen
 
   // "Una sola vez" con plazo: se exige en el mes en que vence el plazo, contando lo hecho dentro del rango.
   // Mientras el plazo no termina no cuenta como atraso.
@@ -548,9 +549,18 @@ export function ultimoTramoDe(a, persona) {
 /** Celda del mes sumando todos los tramos donde la persona estuvo, cada uno con sus reglas. */
 export function celdaConHistorial(a, persona, evals, anio, mes, ahora = new Date(), rango = null) {
   const total = { hechas: 0, reales: 0, exigido: 0, exigidoVencido: 0 };
-  tramosDe(a).forEach((t) => {
+  const tr = tramosDe(a);
+  tr.forEach((t, k) => {
     const p = (t.personas || []).find((x) => esLaPersona(x, persona));
     if (!p) return;
+    // Un día programado que estaba en este tramo y ya no está en el siguiente se eliminó del calendario
+    // (la persona no pudo hacerlo): no se exige, aunque haya quedado antes de hoy.
+    let exceptuadas = null;
+    const sig = tr[k + 1] && (tr[k + 1].personas || []).find((x) => esLaPersona(x, persona));
+    if (sig && p.frecuencia === "programada" && sig.frecuencia === "programada") {
+      const quedan = new Set(sig.fechas || []);
+      exceptuadas = new Set((p.fechas || []).filter((f) => !quedan.has(f)));
+    }
     const cantidad = Math.max(1, Number(p.cantidad) || 1);
     const frecuencia = p.frecuencia || "semanal";
     const hechas = hechasEnAsignacion(t, p, evals, frecuencia);
@@ -560,7 +570,7 @@ export function celdaConHistorial(a, persona, evals, anio, mes, ahora = new Date
       d.setDate(d.getDate() - 1);
       hasta = hoyLocalISO(d);
     }
-    const c = celdaDelMes(frecuencia, cantidad, desdeDelTramo(t, p), hechas, anio, mes, ahora, hasta, t._hasta, p.fechas, soloElDia(t), rango);
+    const c = celdaDelMes(frecuencia, cantidad, desdeDelTramo(t, p), hechas, anio, mes, ahora, hasta, t._hasta, p.fechas, soloElDia(t), rango, exceptuadas);
     total.hechas += c.hechas;
     total.reales += c.reales;
     total.exigido += c.exigido;
