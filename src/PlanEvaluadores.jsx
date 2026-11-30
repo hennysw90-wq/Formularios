@@ -189,10 +189,12 @@ export default function PlanEvaluadores({ todas, formularioId = "", formularios,
             await guardarAsignacion(versionarAsignacion(a, { ...a, personas }));
             setAviso({ tipo: "ok", texto: `Calendario de «${a.reunionNombre}» actualizado.` });
           }}
-          onCambiarSoloDia={async (a, solo) => {
+          onHabilitarDesfase={async (a, persona, fecha, si) => {
             try {
-              await guardarAsignacion(versionarAsignacion(a, { ...a, soloDiaProgramado: solo }));
-              setAviso({ tipo: "ok", texto: solo ? `«${a.reunionNombre}»: solo se puede hacer el día que le toca.` : `«${a.reunionNombre}»: ahora se puede ingresar con desfase (días atrasados).` });
+              const otras = (a.desfases || []).filter((d) => !(d.fecha === fecha && (persona.uid ? d.uid === persona.uid : d.nombre === persona.nombre)));
+              const desfases = si ? [...otras, { uid: persona.uid || "", nombre: persona.nombre || "", fecha, en: new Date().toISOString(), por: usuario?.nombreUsuario || "" }] : otras;
+              await guardarAsignacion({ ...a, desfases });
+              setAviso({ tipo: "ok", texto: si ? `${persona.nombre} puede ingresar la del ${fecha.split("-").reverse().join("-")} con desfase.` : "Habilitación quitada." });
             } catch (e) {
               setAviso({ tipo: "error", texto: `No se pudo guardar (${e.code || e.message}).` });
             }
@@ -261,7 +263,7 @@ export function patioDeAsignacion(asig, form, listados) {
   return (p, fecha) => (patiosProgramados({ asignacionId: asig.id, persona: p, alcance: p.alcance, datos }).find((x) => x.fecha === fecha) || {}).opcion || "";
 }
 
-function ListaAsignaciones({ onCambiarSoloDia = null, asignaciones: todasAsig, formPorId, onEditar, onEliminar, onActivar, onNueva, directorio = [], evals = [], usuario = null, onGuardarCalendario = null, onAnclar = null }) {
+function ListaAsignaciones({ onHabilitarDesfase = null, asignaciones: todasAsig, formPorId, onEditar, onEliminar, onActivar, onNueva, directorio = [], evals = [], usuario = null, onGuardarCalendario = null, onAnclar = null }) {
   const listados = useListados();
   const hoy = hoyLocalISO();
   // Por defecto solo las que están en curso; las terminadas y desactivadas se muestran a pedido.
@@ -361,7 +363,7 @@ function ListaAsignaciones({ onCambiarSoloDia = null, asignaciones: todasAsig, f
                         <button style={btnPel} onClick={() => onEliminar(a)}>Eliminar</button>
                       </div>
                     </div>
-                    {calendarioDe === a.id && <CalendarioProgramado patioDe={patioDeAsignacion(a, f, listados)} key={a.id + (anclarDe === a.id ? ":anclar" : "")} pedirAnclaje={anclarDe === a.id} asignacion={a} evals={evals} usuario={usuario} formularioNombre={f ? f.nombre : a.formularioNombre || ""} onGuardar={estaActiva(a) && onGuardarCalendario ? (personas) => onGuardarCalendario(a, personas) : null} onCambiarSoloDia={estaActiva(a) && onCambiarSoloDia ? (solo) => onCambiarSoloDia(a, solo) : null} onAnclar={estaActiva(a) && onAnclar ? (si, h) => onAnclar(a, si, f ? f.nombre : a.formularioNombre || "", h) : null} />}
+                    {calendarioDe === a.id && <CalendarioProgramado patioDe={patioDeAsignacion(a, f, listados)} key={a.id + (anclarDe === a.id ? ":anclar" : "")} pedirAnclaje={anclarDe === a.id} asignacion={a} evals={evals} usuario={usuario} formularioNombre={f ? f.nombre : a.formularioNombre || ""} onGuardar={estaActiva(a) && onGuardarCalendario ? (personas) => onGuardarCalendario(a, personas) : null} onHabilitarDesfase={estaActiva(a) && onHabilitarDesfase ? (persona, fecha, si) => onHabilitarDesfase(a, persona, fecha, si) : null} onAnclar={estaActiva(a) && onAnclar ? (si, h) => onAnclar(a, si, f ? f.nombre : a.formularioNombre || "", h) : null} />}
                   </div>
                 ))}
             </div>

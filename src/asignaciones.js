@@ -339,8 +339,12 @@ export function proyectarFormulario(form, asignaciones, usuario = null) {
  * Las CdR enviadas que cuentan para una persona en una asignación: mismo formulario, misma reunión y
  * hechas por esa persona. Cada una se ubica en su periodo según la fecha de la CdR.
  */
+/** Días atrasados que un master habilitó (con clave) para que esta persona los ingrese con desfase. */
+export const desfasesDe = (asignacion, persona) =>
+  (asignacion?.desfases || []).filter((d) => mismaPersona({ uid: d.uid, nombre: d.nombre }, comoPersona(persona)));
+
 export function hechasEnAsignacion(asignacion, persona, evals, frecuencia) {
-  return (evals || [])
+  const lista = (evals || [])
     .filter(
       (e) =>
         e.estado === "enviada" &&
@@ -353,8 +357,20 @@ export function hechasEnAsignacion(asignacion, persona, evals, frecuencia) {
       // "Solo el día que le toca": vale el día real en que se envió (no la fecha que se escriba en el formulario).
       const fecha = frecuencia === "programada" && soloElDia(asignacion) && e.fechaEnvio ? hoyLocalISO(new Date(e.fechaEnvio)) : fechaCdR(e);
       const f = fechaLocal(fecha);
-      return { id: e.id, fecha, periodo: f ? periodoVigente(frecuencia, f, persona?.fechas, soloElDia(asignacion)) : "" };
+      return { id: e.id, fecha, periodo: f ? periodoVigente(frecuencia, f, persona?.fechas, soloElDia(asignacion)) : "", envio: e.fechaEnvio || "" };
     });
+  // Con desfase: una evaluación hecha un día en que no le tocaba, después de que se habilitó un día atrasado,
+  // se cuenta en ese día habilitado (el más antiguo primero).
+  const hab = frecuencia === "programada" && soloElDia(asignacion) ? desfasesDe(asignacion, persona).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))) : [];
+  if (hab.length) {
+    const ocupadas = new Set(lista.map((h) => h.periodo).filter(Boolean));
+    for (const h of [...lista].sort((x, y) => String(x.envio).localeCompare(String(y.envio)))) {
+      if (h.periodo) continue;
+      const d = hab.find((x) => !ocupadas.has(x.fecha) && (persona?.fechas || []).includes(x.fecha) && (!x.en || !h.envio || Date.parse(h.envio) >= Date.parse(x.en)));
+      if (d) { h.periodo = d.fecha; h.fecha = d.fecha; ocupadas.add(d.fecha); }
+    }
+  }
+  return lista;
 }
 
 /** Programado al azar: por defecto solo se puede hacer el día que le toca (se desmarca en el plan común). */
@@ -369,7 +385,13 @@ export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()
       const cantidad = frecuencia === "programada" ? 1 : Math.max(1, Number(p.cantidad) || 1);
       const desde = desdeDelTramo(a, p);
       const hechas = hechasEnAsignacion(a, p, evals, frecuencia);
-      const periodo = periodoVigente(frecuencia, ahora, p.fechas, soloElDia(a));
+      let periodo = periodoVigente(frecuencia, ahora, p.fechas, soloElDia(a));
+      // Día atrasado habilitado por un master: se puede ingresar ahora y cuenta en su fecha.
+      let conDesfase = false;
+      if (frecuencia === "programada" && soloElDia(a)) {
+        const pend = desfasesDe(a, p).map((d) => d.fecha).filter((f) => (p.fechas || []).includes(f) && f < hoyLocalISO(ahora) && !hechas.some((h) => h.periodo === f)).sort();
+        if (pend.length && (!periodo || hechas.some((h) => h.periodo === periodo))) { periodo = pend[0]; conDesfase = true; }
+      }
       // Programada: empieza con su primera fecha; "proxima" es la siguiente fecha que le toca.
       const estricto = frecuencia === "programada" && soloElDia(a);
       const empezo = frecuencia === "programada" ? (estricto ? !!periodo : !!periodoVigente("programada", ahora, p.fechas)) : !desde || (fechaLocal(desde) || ahora) <= ahora;
@@ -389,6 +411,7 @@ export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()
         hasta,
         empezo,
         fechaProgramada: frecuencia === "programada" ? periodo : "",
+        conDesfase,
         soloDiaProgramado: estricto,
         // Estricto: hoy no le toca (no se puede hacer hasta su próxima fecha).
         bloqueadaHoy: estricto && !periodo,

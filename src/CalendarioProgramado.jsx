@@ -21,12 +21,13 @@ const iniciales = (n) => String(n || "").trim().split(/\s+/).slice(0, 2).map((x)
 const btn = { border: "1px solid var(--borde, #D3D1C7)", background: "#fff", borderRadius: 8, padding: "6px 11px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const ddmm = (f) => String(f || "").split("-").reverse().slice(0, 2).join("-");
 
-export default function CalendarioProgramado({ asignacion, evals, usuario = null, onGuardar = null, onCambiarSoloDia = null, formularioNombre = "", onAnclar = null, pedirAnclaje = false, patioDe = null }) {
+export default function CalendarioProgramado({ asignacion, evals, usuario = null, onGuardar = null, onHabilitarDesfase = null, formularioNombre = "", onAnclar = null, pedirAnclaje = false, patioDe = null }) {
   const hoy = hoyLocalISO();
   const [modalClave, pedirClave] = useConfirmarConClave(usuario);
   const [editando, setEditando] = useState(false);
   const [borrador, setBorrador] = useState(null);
   const [elegido, setElegido] = useState(null); // { clave, fecha }
+  const [desf, setDesf] = useState(null); // día atrasado elegido para habilitar con desfase: { clave, fecha }
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
   const [nuevo, setNuevo] = useState(null); // { clave, fecha } al crear un día
@@ -66,7 +67,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
   const items = personas.flatMap((p) => {
     if (programada && (p.fechas || []).length) {
       const hechas = new Set(hechasEnAsignacion(asignacion, p, evals, "programada").map((h) => h.periodo));
-      return (p.fechas || []).map((f) => ({ fecha: f, patio: patioDe ? patioDe(p, f) : "", nombre: p.nombre, clave: claveDe(p), estado: hechas.has(f) ? "hecha" : f < hoy ? "atrasada" : f === hoy ? "hoy" : "futura" }));
+      return (p.fechas || []).map((f) => ({ fecha: f, patio: patioDe ? patioDe(p, f) : "", nombre: p.nombre, clave: claveDe(p), estado: hechas.has(f) ? "hecha" : f < hoy ? "atrasada" : f === hoy ? "hoy" : "futura", hab: (asignacion.desfases || []).some((d) => d.fecha === f && (p.uid ? d.uid === p.uid : d.nombre === p.nombre)) }));
     }
     // Sin programación: cada evaluación hecha, en su día.
     return hechasEnAsignacion(asignacion, p, evals, p.frecuencia || "semanal").map((h) => ({ fecha: String(h.fecha).slice(0, 10), nombre: p.nombre, clave: claveDe(p), estado: "hecha" }));
@@ -168,11 +169,11 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
       <div
         draggable={movible(it)}
         onDragStart={() => setElegido({ clave: it.clave, fecha: it.fecha })}
-        onClick={(e) => { if (!movible(it)) return; e.stopPropagation(); setElegido(sel ? null : { clave: it.clave, fecha: it.fecha }); }}
+        onClick={(e) => { if (!editando && onHabilitarDesfase && it.estado === "atrasada") { e.stopPropagation(); setDesf(desf && desf.clave === it.clave && desf.fecha === it.fecha ? null : { clave: it.clave, fecha: it.fecha }); return; } if (!movible(it)) return; e.stopPropagation(); setElegido(sel ? null : { clave: it.clave, fecha: it.fecha }); }}
         title={`${it.nombre} · ${ddmm(it.fecha)}${it.patio ? ` · ${it.patio}` : ""} · ${est.etiqueta}`}
         style={{ display: "flex", alignItems: "center", gap: 4, background: it.estado === "hecha" ? c : "#fff", color: it.estado === "hecha" ? "#fff" : "#2C2C2A", border: `1.5px solid ${it.estado === "atrasada" ? "#C0392B" : it.estado === "hoy" ? "#D69A2D" : c}`, borderRadius: 6, padding: "2px 5px", fontSize: 11.5, fontWeight: 700, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: movible(it) ? "grab" : "default", maxWidth: ancho ? "none" : "100%", ...(sel ? { boxShadow: "0 0 0 2px #009899" } : {}) }}>
         <span style={{ width: 7, height: 7, borderRadius: 99, background: it.estado === "hecha" ? "#fff" : c, flexShrink: 0 }} />
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{it.estado === "hecha" ? "✓ " : it.estado === "atrasada" ? "! " : ""}{corto(it.nombre)}{it.patio ? <span style={{ fontWeight: 500, opacity: 0.85 }}> · {it.patio.includes(": ") ? it.patio.split(": ").slice(1).join(": ") : it.patio}</span> : null}</span>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{it.estado === "hecha" ? "✓ " : it.estado === "atrasada" ? (it.hab ? "🔓 " : "! ") : ""}{corto(it.nombre)}{it.patio ? <span style={{ fontWeight: 500, opacity: 0.85 }}> · {it.patio.includes(": ") ? it.patio.split(": ").slice(1).join(": ") : it.patio}</span> : null}</span>
       </div>
     );
   };
@@ -190,12 +191,6 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
           ))}
         </div>
         {programada && <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={soloPendientes} onChange={(e) => setSoloPendientes(e.target.checked)} /> Ocultar las hechas</label>}
-        {programada && onCambiarSoloDia && !editando && (
-          <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", background: "#fff", border: "1px solid #D3D1C7", borderRadius: 8, padding: "5px 10px" }} title="Con desfase, quien no hizo su día puede ingresarlo después y se cuenta en la fecha que le tocaba">
-            <input type="checkbox" checked={asignacion.soloDiaProgramado === false} onChange={(e) => onCambiarSoloDia(!e.target.checked)} />
-            Permitir ingresar con desfase
-          </label>
-        )}
         <span style={{ flex: 1 }} />
         {onAnclar && !editando && (
           asignacion.anclarCalendario
@@ -233,6 +228,25 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
           <button type="button" style={btn} disabled={anclando} onClick={() => setHorario(null)}>Cancelar</button>
         </div>
       )}
+      {!editando && desf && (() => {
+        const p = (asignacion.personas || []).find((x) => claveDe(x) === desf.clave);
+        if (!p) return null;
+        const hab = (asignacion.desfases || []).some((d) => d.fecha === desf.fecha && (p.uid ? d.uid === p.uid : d.nombre === p.nombre));
+        const accion = async (si) => {
+          if (!(await pedirClave(si ? "Habilitar ingreso con desfase" : "Quitar habilitación", si ? `${p.nombre} podrá ingresar la evaluación del ${ddmm(desf.fecha)} y se contará en ese día.` : "La persona ya no podrá ingresar ese día atrasado."))) return;
+          await onHabilitarDesfase(p, desf.fecha, si);
+          setDesf(null);
+        };
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 10px", padding: "8px 12px", background: "#FDECEA", border: "1px solid #E8A39B", borderRadius: 10, fontSize: 13 }}>
+            <span><b>{p.nombre}</b> · {ddmm(desf.fecha)} — día atrasado{hab ? " (ya habilitado: puede ingresarla)" : ""}.</span>
+            {hab
+              ? <button type="button" style={btn} onClick={() => accion(false)}>Quitar habilitación (pide clave)</button>
+              : <button type="button" style={{ ...btn, background: "#6D28D9", borderColor: "#6D28D9", color: "#fff" }} onClick={() => accion(true)}>🔓 Permitir ingresarla con desfase (pide clave)</button>}
+            <button type="button" style={btn} onClick={() => setDesf(null)}>Cerrar</button>
+          </div>
+        );
+      })()}
       {editando && <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 600, color: "#8A5A12" }}>Modo mover: arrastra un nombre a otro día, o tócalo y luego toca el día (en Gantt, la casilla de su fila). Con un nombre elegido también puedes cambiar la persona o eliminar el día; «➕ Agregar día» (o tocar un día vacío) crea uno nuevo. Solo lo que no está hecho, a hoy o después.</p>}
       {editando && elegido && (() => { const p = (borrador || []).find((x) => claveDe(x) === elegido.clave); return (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 10px", padding: "8px 12px", background: "#FFF6E5", border: "1px solid #E8C879", borderRadius: 10, fontSize: 13 }}>
@@ -312,7 +326,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
                         const destino = editando && elegido && elegido.clave === claveDe(p) && !it && iso >= hoy;
                         const c = color[claveDe(p)];
                         return (
-                          <td key={i} onClick={() => { if (!editando) return; if (it && movible(it)) setElegido(sel ? null : { clave: claveDe(p), fecha: iso }); else if (destino) moverA(iso); }}
+                          <td key={i} onClick={() => { if (!editando) { if (it && it.estado === "atrasada" && onHabilitarDesfase) setDesf(desf && desf.clave === claveDe(p) && desf.fecha === iso ? null : { clave: claveDe(p), fecha: iso }); return; } if (it && movible(it)) setElegido(sel ? null : { clave: claveDe(p), fecha: iso }); else if (destino) moverA(iso); }}
                             title={it ? `${p.nombre} · ${ddmm(iso)} · ${ESTADO[it.estado].etiqueta}` : ""}
                             style={{ height: 22, borderRadius: 5, textAlign: "center", fontWeight: 800, fontSize: 11, cursor: editando && ((it && movible(it)) || destino) ? "pointer" : "default",
                               ...(it ? { background: it.estado === "hecha" ? c : "#fff", color: it.estado === "hecha" ? "#fff" : c, border: `1.5px solid ${it.estado === "atrasada" ? "#C0392B" : it.estado === "hoy" ? "#D69A2D" : c}` } : { background: destino ? "#E9F6F4" : finde ? "#F4F3EF" : "#FAFAF7" }),
