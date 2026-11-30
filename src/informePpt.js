@@ -74,7 +74,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     ["Índice promedio de las evaluaciones", datos.indice === null ? "—" : `${datos.indice}%`, colorDim(datos.indice)],
     ["Evaluadores en verde / ámbar / rojo", `${cump.verde} / ${cump.ambar} / ${cump.rojo}`, C.navy],
     ["Compromisos cumplidos", `${datos.comp.ok} de ${datos.comp.total}`, datos.comp.total ? colorCump(Math.round((datos.comp.ok * 100) / datos.comp.total)) : C.gris],
-    ["Compromisos vencidos", datos.comp.venc + datos.comp.noc, datos.comp.venc + datos.comp.noc ? C.rojo : C.verde],
+    ["Compromisos en proceso de implementación", datos.comp.venc + datos.comp.noc, C.ambar],
   ];
   k.forEach(([t, v, c], i) => kpi(r, 0.5 + (i % 3) * 3.05, 1.3 + Math.floor(i / 3) * 1.1, 2.9, t, v, c));
   const msgs = [];
@@ -205,14 +205,14 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   const cm = datos.comp;
   if (!cm.total) T(m, "No hay compromisos de mejora registrados en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
-    [["Compromisos", cm.total, C.navy], ["Cumplidos", cm.ok, C.verde], ["Parciales / pendientes", cm.parcial + cm.pend, C.ambar], ["Vencidos / no cumplidos", cm.venc + cm.noc, cm.venc + cm.noc ? C.rojo : C.verde], ["Rechazados", cm.rech, C.gris]]
+    [["Compromisos", cm.total, C.navy], ["Cumplidos", cm.ok, C.verde], ["Parciales / pendientes", cm.parcial + cm.pend, C.ambar], ["En proceso de implementación", cm.venc + cm.noc, C.ambar], ["Rechazados", cm.rech, C.gris]]
       .forEach(([t, v, c], i) => kpi(m, 0.5 + i * 1.82, 1.2, 1.7, t, v, c));
-    const rows = [[th("Líder"), th("Total", "center"), th("Cumplidos", "center"), th("Pendientes", "center"), th("Vencidos", "center")]];
-    cm.lideres.slice(0, 7).forEach((l) => rows.push([tc(corta(l.lider, 30), { bold: true }), tc(l.total, { align: "center" }), tc(l.ok, { align: "center", color: C.verde }), tc(l.pend, { align: "center" }), tc(l.venc, { align: "center", bold: !!l.venc, color: l.venc ? C.rojo : C.navy })]));
+    const rows = [[th("Líder"), th("Total", "center"), th("Cumplidos", "center"), th("Pendientes", "center"), th("En proceso", "center")]];
+    cm.lideres.slice(0, 7).forEach((l) => rows.push([tc(corta(l.lider, 30), { bold: true }), tc(l.total, { align: "center" }), tc(l.ok, { align: "center", color: C.verde }), tc(l.pend, { align: "center" }), tc(l.venc, { align: "center", bold: !!l.venc, color: l.venc ? C.ambar : C.navy })]));
     m.addTable(rows, { x: 0.5, y: 2.4, w: 9, colW: [3.8, 1.2, 1.4, 1.4, 1.2], rowH: 0.32, border: borde, valign: "middle" });
     if (cm.lideres.length > 7) T(m, `y ${cm.lideres.length - 7} líderes más`, { x: 0.5, y: 5.0, w: 9, h: 0.22, fontSize: 8, color: C.gris });
   }
-  // Todas las acciones comprometidas (las vencidas en rojo)
+  // Todas las acciones comprometidas
   if (cm.filas && cm.filas.length) {
     const POR_A = 4;
     const nA = Math.ceil(cm.filas.length / POR_A);
@@ -230,9 +230,9 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
               return [{ text: et, options: { bold: true, color: C.gris, fontSize: 7, breakLine: false } }, { text: tx, options: { color: C.navy, fontSize: 7, breakLine: i < arr.length - 1 } }];
             })
           : [{ text: "Sin respuesta", options: { color: C.gris, fontSize: 7 } }];
-        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8 }), tc(corta(c.evaluador || "—", 22), { fontSize: 7.5 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 150), { fontSize: 7.5, color: mala ? C.rojo : C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8 }), tc(c.estado, { align: "center", bold: true, fontSize: 7.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
+        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8 }), tc(corta(c.evaluador || "—", 22), { fontSize: 7.5 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 150), { fontSize: 7.5, color: C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8 }), tc(mala ? "En proceso de implementación" : c.estado, { align: "center", bold: true, fontSize: 7, color: mala ? C.ambar : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
       });
-      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.0, 1.0, 2.3, 0.6, 0.85, 3.25], rowH: [0.28, 0.82, 0.82, 0.82, 0.82], border: borde, valign: "middle" });
+      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.0, 1.0, 2.1, 0.6, 1.3, 3.0], rowH: [0.28, 0.82, 0.82, 0.82, 0.82], border: borde, valign: "middle" });
     }
   }
 

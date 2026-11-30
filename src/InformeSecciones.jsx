@@ -353,12 +353,12 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
       {comp.total === 0 ? <p style={{ color: "var(--texto-suave)", fontSize: 13.5 }}>No hay compromisos de mejora registrados en este periodo.</p> : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 8, marginBottom: 10 }}>
-            {[["Compromisos", comp.total, undefined], ["Cumplidos", comp.ok, "#0f6e56"], ["Parciales", comp.parcial, "#ba7517"], ["Pendientes", comp.pend, undefined], ["Vencidos / no cumplidos", comp.venc + comp.noc, comp.venc + comp.noc ? "#993c1d" : undefined], ["Rechazados", comp.rech, undefined]].map(([t, v, c]) => (
+            {[["Compromisos", comp.total, undefined], ["Cumplidos", comp.ok, "#0f6e56"], ["Parciales", comp.parcial, "#ba7517"], ["Pendientes", comp.pend, undefined], ["En proceso de implementación", comp.venc + comp.noc, comp.venc + comp.noc ? "#ba7517" : undefined], ["Rechazados", comp.rech, undefined]].map(([t, v, c]) => (
               <div key={t} style={{ border: "1px solid #E2DFD6", borderRadius: 10, padding: "7px 10px" }}><div style={{ fontSize: 11.5, color: "#5F5E5A", fontWeight: 700 }}>{t}</div><div style={{ fontSize: 22, fontWeight: 800, color: c }}>{v}</div></div>
             ))}
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={th}>Líder</th><th style={{ ...th, textAlign: "center" }}>Compromisos</th><th style={{ ...th, textAlign: "center" }}>Cumplidos</th><th style={{ ...th, textAlign: "center" }}>Pendientes</th><th style={{ ...th, textAlign: "center" }}>Vencidos</th></tr></thead>
+            <thead><tr><th style={th}>Líder</th><th style={{ ...th, textAlign: "center" }}>Compromisos</th><th style={{ ...th, textAlign: "center" }}>Cumplidos</th><th style={{ ...th, textAlign: "center" }}>Pendientes</th><th style={{ ...th, textAlign: "center" }}>En proceso</th></tr></thead>
             <tbody>{comp.lideres.map((l) => <tr key={l.lider}><td style={{ ...td, fontWeight: 700 }}>{l.lider}</td><td style={num}>{l.total}</td><td style={{ ...num, color: "#0f6e56" }}>{l.ok}</td><td style={num}>{l.pend}</td><td style={{ ...num, color: l.venc ? "#993c1d" : undefined, fontWeight: l.venc ? 800 : 400 }}>{l.venc}</td></tr>)}</tbody>
           </table>
           <div style={{ fontSize: 12.5, fontWeight: 800, margin: "12px 0 4px" }}>Todas las acciones comprometidas ({comp.filas.length})</div>
@@ -372,7 +372,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
                     <td style={td}>{c.accion}</td>
                     <td style={td}>{c.responsable}</td>
                     <td style={num}>{c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—"}</td>
-                    <td style={{ ...num, fontWeight: 700, color: ["Vencido", "No cumplido"].includes(c.estado) ? "#993c1d" : ["Ejecutado", "Cumplido"].includes(c.estado) ? "#0f6e56" : "#5F5E5A" }}>{c.estado}</td>
+                    <td style={{ ...num, fontWeight: 700, color: ["Vencido", "No cumplido"].includes(c.estado) ? "#ba7517" : ["Ejecutado", "Cumplido"].includes(c.estado) ? "#0f6e56" : "#5F5E5A" }}>{["Vencido", "No cumplido"].includes(c.estado) ? "En proceso de implementación" : c.estado}</td>
                     <td style={{ ...td, fontSize: 12 }}>{c.respuestas.length === 0 ? <span style={{ color: "#B4B2A9" }}>Sin respuesta</span> : c.respuestas.map((x, i) => <div key={i}><b>{x.t}</b>{x.c ? <>: {x.c}</> : null}</div>)}</td>
                   </tr>
                 ))}
