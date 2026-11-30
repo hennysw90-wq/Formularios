@@ -22,7 +22,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   const logoOems = logoOemsUrl ? await dataUrl(logoOemsUrl) : null;
   const pres = new Pptx();
   pres.layout = "LAYOUT_16x9"; // 10 x 5.625 pulgadas
-  pres.title = `Informe ejecutivo · ${formulario}`;
+  pres.title = formulario;
   pres.company = "Lomas Bayas";
   pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
 
@@ -31,17 +31,17 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     objects: [
       { rect: { x: 0, y: 0, w: 10, h: 0.09, fill: { color: C.teal2 } } },
       { text: { text: `${formulario} · ${periodo}`, options: { x: 0.5, y: 5.28, w: 8, h: 0.25, fontFace: FONT, fontSize: 8, color: C.gris, margin: 0 } } },
-      ...(logoOems ? [{ image: { data: logoOems, x: 7.95, y: 5.22, w: 0.4, h: 0.34 } }] : []),
-      ...(logo ? [{ image: { data: logo, x: 8.45, y: 5.23, w: 0.58, h: 0.3 } }] : []),
+      ...(logoOems ? [{ image: { data: logoOems, x: 8.4, y: 5.3, w: 0.28, h: 0.24 } }] : []),
+      ...(logo ? [{ image: { data: logo, x: 8.75, y: 5.31, w: 0.43, h: 0.22 } }] : []),
     ],
-    slideNumber: { x: 9.1, y: 5.28, w: 0.5, h: 0.25, fontFace: FONT, fontSize: 8, color: C.gris },
+    slideNumber: { x: 9.1, y: 5.28, w: 0.45, h: 0.25, fontFace: FONT, fontSize: 8, color: C.gris, align: "right" },
   });
 
   const T = (s, text, o) => s.addText(text, { isTextBox: true, fontFace: FONT, margin: 0, ...o });
   const nueva = (titulo, sub) => {
     const s = pres.addSlide({ masterName: "CONTENIDO" });
-    T(s, titulo, { x: 0.5, y: 0.28, w: 9, h: 0.5, fontSize: 20, bold: true, color: C.navy, valign: "middle" });
-    if (sub) T(s, sub, { x: 0.5, y: 0.78, w: 9, h: 0.3, fontSize: 10.5, color: C.gris, valign: "middle" });
+    T(s, titulo, { x: 0.5, y: 0.3, w: 9, h: 0.45, fontSize: 17, bold: true, color: C.navy, valign: "middle" });
+    if (sub) T(s, sub, { x: 0.5, y: 0.76, w: 9, h: 0.28, fontSize: 9.5, color: C.gris, valign: "middle" });
     return s;
   };
   const kpi = (s, x, y, w, titulo, valor, color = C.navy) => {
@@ -49,8 +49,8 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     T(s, titulo, { x: x + 0.12, y: y + 0.08, w: w - 0.24, h: 0.3, fontSize: 9, bold: true, color: C.gris, valign: "middle" });
     T(s, String(valor), { x: x + 0.12, y: y + 0.38, w: w - 0.24, h: 0.5, fontSize: 24, bold: true, color, valign: "middle" });
   };
-  const th = (t, align = "left") => ({ text: t, options: { bold: true, color: C.blanco, fill: { color: C.teal2 }, fontSize: 9.5, align, fontFace: FONT } });
-  const tc = (t, o = {}) => ({ text: String(t), options: { fontSize: 9.5, color: C.navy, fontFace: FONT, ...o } });
+  const th = (t, align = "left") => ({ text: t, options: { bold: true, color: C.blanco, fill: { color: C.teal2 }, fontSize: 8.5, align, fontFace: FONT } });
+  const tc = (t, o = {}) => ({ text: String(t), options: { fontSize: 8.5, color: C.navy, fontFace: FONT, ...o } });
   const borde = { type: "solid", color: "DADFDE", pt: 0.75 };
 
   // ── Portada ──
@@ -58,9 +58,8 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   p.background = { color: C.blanco };
   p.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 0.45, h: 5.625, fill: { color: C.teal2 }, line: { color: C.teal2, width: 0 } });
   p.addShape(pres.shapes.RECTANGLE, { x: 0.45, y: 0, w: 9.55, h: 0.09, fill: { color: C.navy }, line: { color: C.navy, width: 0 } });
-  if (logo) p.addImage({ data: logo, x: 7.6, y: 0.45, w: 1.9, h: 0.98 });
-  if (logoOems) p.addImage({ data: logoOems, x: 1.1, y: 0.45, w: 1.16, h: 0.98 });
-  T(p, "INFORME EJECUTIVO", { x: 1.1, y: 1.7, w: 7, h: 0.35, fontSize: 12, bold: true, color: C.teal, charSpacing: 3 });
+  if (logo) p.addImage({ data: logo, x: 8.0, y: 0.5, w: 1.45, h: 0.75 });
+  if (logoOems) p.addImage({ data: logoOems, x: 1.1, y: 0.5, w: 0.89, h: 0.75 });
   T(p, "Cumplimiento y resultados de las evaluaciones", { x: 1.1, y: 2.1, w: 7.8, h: 1.1, fontSize: 28, bold: true, color: C.navy, valign: "top" });
   T(p, formulario, { x: 1.1, y: 3.35, w: 7.8, h: 0.4, fontSize: 16, color: C.navy, bold: true });
   T(p, periodo, { x: 1.1, y: 3.8, w: 7.8, h: 0.35, fontSize: 13, color: C.gris });
@@ -222,12 +221,18 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
       const rows = [[th("Líder"), th("Emitido por"), th("Acción comprometida"), th("Plazo", "center"), th("Estado", "center"), th("Respuestas")]];
       cm.filas.slice(pg * POR_A, pg * POR_A + POR_A).forEach((c) => {
         const mala = ["Vencido", "No cumplido"].includes(c.estado);
+        let presupuesto = 330;
         const resp = (c.respuestas || []).length
-          ? c.respuestas.flatMap((x, i, arr) => [{ text: `${x.t}${x.c ? ": " : ""}`, options: { bold: true, color: C.gris, fontSize: 7.5, breakLine: false } }, { text: x.c || "", options: { color: C.navy, fontSize: 7.5, breakLine: i < arr.length - 1 } }])
-          : [{ text: "Sin respuesta", options: { color: C.gris, fontSize: 7.5 } }];
-        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8.5 }), tc(corta(c.evaluador || "—", 22), { fontSize: 8 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 170), { fontSize: 8, color: mala ? C.rojo : C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8.5 }), tc(c.estado, { align: "center", bold: true, fontSize: 8.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
+          ? c.respuestas.flatMap((x, i, arr) => {
+              const et = corta(`${x.t}${x.c ? ": " : ""}`, 80);
+              const tx = corta(x.c || "", Math.max(30, presupuesto - et.length));
+              presupuesto -= et.length + tx.length;
+              return [{ text: et, options: { bold: true, color: C.gris, fontSize: 7, breakLine: false } }, { text: tx, options: { color: C.navy, fontSize: 7, breakLine: i < arr.length - 1 } }];
+            })
+          : [{ text: "Sin respuesta", options: { color: C.gris, fontSize: 7 } }];
+        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8 }), tc(corta(c.evaluador || "—", 22), { fontSize: 7.5 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 150), { fontSize: 7.5, color: mala ? C.rojo : C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8 }), tc(c.estado, { align: "center", bold: true, fontSize: 7.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
       });
-      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.05, 1.05, 2.3, 0.65, 0.8, 3.15], rowH: [0.3, 0.85, 0.85, 0.85, 0.85], border: borde, valign: "middle" });
+      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.0, 1.0, 2.3, 0.6, 0.85, 3.25], rowH: [0.28, 0.82, 0.82, 0.82, 0.82], border: borde, valign: "middle" });
     }
   }
 
@@ -249,20 +254,20 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
 
   // Tarjetas con los comentarios de las personas (se reparten en las láminas que hagan falta)
   const tarjetas = (titulo, sub, items, color, campos) => {
-    const CHARS = 150, LH = 0.14;
+    const CHARS = 165, LH = 0.13;
     const hdr = (it) => (it.criterio ? 0.4 : 0.22);
     const alto = (it) => { const lineas = campos(it).reduce((n, [et, t]) => n + Math.max(1, Math.ceil((et.length + 2 + t.length) / CHARS)), 0); return hdr(it) + lineas * LH + 0.14; };
     const paginas = []; let act = [], usado = 0;
-    items.forEach((it) => { const h = alto(it); if (act.length && usado + h > 4.0) { paginas.push(act); act = []; usado = 0; } act.push({ it, h }); usado += h; });
+    items.forEach((it) => { const h = alto(it); if (act.length && usado + h > 3.8) { paginas.push(act); act = []; usado = 0; } act.push({ it, h }); usado += h; });
     if (act.length) paginas.push(act);
     paginas.forEach((pgItems, k) => {
       const sl = nueva(`${titulo}${paginas.length > 1 ? ` (${k + 1}/${paginas.length})` : ""}`, sub);
       let y = 1.15;
       pgItems.forEach(({ it, h }) => {
         const rojo = it.urgente;
-        T(sl, [{ text: `Emitido por ${it.evaluador || "—"}`, options: { bold: true, color: C.navy } }, { text: `   Líder evaluado: ${it.lider || "—"}${it.reunion ? ` · ${it.reunion}` : ""} · ${it.fecha}`, options: { color: C.gris } }], { x: 0.5, y, w: 9, h: 0.2, fontSize: 8.5, valign: "middle" });
-        if (it.criterio) T(sl, `${it.criterio}${it.critico ? " (crítica)" : ""}`, { x: 0.5, y: y + 0.2, w: 9, h: 0.2, fontSize: 8.5, bold: true, color: rojo ? C.rojo : C.navy, valign: "middle" });
-        T(sl, campos(it).flatMap(([et, t], i, arr) => [{ text: `${et}: `, options: { bold: true, color: C.gris, breakLine: false } }, { text: t, options: { color: C.navy, breakLine: i < arr.length - 1 } }]), { x: 0.5, y: y + hdr(it) + 0.02, w: 9, h: h - hdr(it) - 0.1, fontSize: 8.5, valign: "top" });
+        T(sl, [{ text: `Emitido por ${it.evaluador || "—"}`, options: { bold: true, color: C.navy } }, { text: `   Líder evaluado: ${it.lider || "—"}${it.reunion ? ` · ${it.reunion}` : ""} · ${it.fecha}`, options: { color: C.gris } }], { x: 0.5, y, w: 9, h: 0.2, fontSize: 8, valign: "middle" });
+        if (it.criterio) T(sl, `${it.criterio}${it.critico ? " (crítica)" : ""}`, { x: 0.5, y: y + 0.2, w: 9, h: 0.2, fontSize: 8, bold: true, color: rojo ? C.rojo : C.navy, valign: "middle" });
+        T(sl, campos(it).flatMap(([et, t], i, arr) => [{ text: `${et}: `, options: { bold: true, color: C.gris, breakLine: false } }, { text: t, options: { color: C.navy, breakLine: i < arr.length - 1 } }]), { x: 0.5, y: y + hdr(it) + 0.02, w: 9, h: h - hdr(it) - 0.1, fontSize: 8, valign: "top" });
         sl.addShape(pres.shapes.LINE, { x: 0.5, y: y + h - 0.05, w: 9, h: 0, line: { color: "D9DEDD", width: 0.75 } });
         y += h;
       });
