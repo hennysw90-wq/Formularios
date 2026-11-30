@@ -118,54 +118,38 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   }
 
   // ── Pareto de preguntas por brecha (todas) + resultado general ──
-  const b = nueva("Pareto de preguntas por brecha", "Barras: brecha de cada pregunta (100 % menos el logro) · Línea: % acumulado de la brecha total");
+  const b = nueva("Preguntas por nivel de cumplimiento", "Logro de cada pregunta, de menor a mayor · en rojo, las 5 con menor cumplimiento");
   const top = datos.brechas;
   if (!top.length) T(b, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
-    const corte = (() => { const i = top.findIndex((c) => c.acum >= 80); return i === -1 ? top.length - 1 : i; })();
-    // Pareto dibujado con formas (así el nombre de cada pregunta va dentro de su barra).
-    const px0 = 0.85, pw = 5.55, py0 = 1.45, ph = 3.05, base = py0 + ph;
-    const n = top.length, bw = pw / n, anchoBarra = bw * 0.74;
-    const tope = Math.max(10, Math.ceil(Math.max(...top.map((c) => c.brecha)) / 10) * 10);
-    const yB = (v) => base - (v / tope) * ph, yA = (v) => base - (v / 100) * ph;
+    // Barras laterales: de menor a mayor cumplimiento (la brecha ya viene de mayor a menor). Las 5 más bajas, en rojo.
+    const filasP = top.map((c) => ({ ...c, logroP: Math.round((100 - c.brecha) * 10) / 10 })).sort((x, y) => x.logroP - y.logroP);
+    const n = filasP.length, nRojo = Math.min(5, n);
+    const ax0 = 0.5, aw = 6.3, y0 = 1.3, hArea = 3.3, xN = 2.7, xB = ax0 + xN + 0.1, wB = aw - xN - 0.55;
+    const rowH = Math.min(0.3, hArea / n), barH = rowH * 0.68, fsP = Math.max(5, Math.min(8.5, rowH * 72 * 0.62));
     [0, 25, 50, 75, 100].forEach((t) => {
-      b.addShape(pres.shapes.LINE, { x: px0, y: yA(t), w: pw, h: 0, line: { color: "E2E6E5", width: 0.75 } });
-      T(b, `${t}%`, { x: px0 + pw + 0.05, y: yA(t) - 0.09, w: 0.4, h: 0.18, fontSize: 7, color: C.gris, valign: "middle" });
+      const x = xB + (t / 100) * wB;
+      b.addShape(pres.shapes.LINE, { x, y: y0 - 0.05, w: 0, h: n * rowH + 0.05, line: { color: t === 0 ? "9AA8A5" : "E2E6E5", width: 0.75 } });
+      T(b, `${t}%`, { x: x - 0.25, y: y0 + n * rowH + 0.02, w: 0.5, h: 0.16, fontSize: 7, color: C.gris, align: "center" });
     });
-    [0, tope / 2, tope].forEach((t) => T(b, String(t), { x: px0 - 0.42, y: yB(t) - 0.09, w: 0.37, h: 0.18, fontSize: 7, color: C.gris, align: "right", valign: "middle" }));
-    b.addShape(pres.shapes.LINE, { x: px0, y: yA(80), w: pw, h: 0, line: { color: C.naranja, width: 1, dashType: "dash" } });
-    T(b, "80 %", { x: px0 + 0.03, y: yA(80) - 0.2, w: 0.5, h: 0.18, fontSize: 7, bold: true, color: C.naranja });
-    const fsName = bw < 0.22 ? 6.5 : bw < 0.3 ? 7.5 : 8.5;
-    top.forEach((c, i) => {
-      const x = px0 + bw * i + (bw - anchoBarra) / 2, h = Math.max(0.02, base - yB(c.brecha)), cx = px0 + bw * i + bw / 2;
-      b.addShape(pres.shapes.RECTANGLE, { x, y: yB(c.brecha), w: anchoBarra, h, fill: { color: c.urgente ? C.rojo : i <= corte ? C.teal : "B7C2C0" }, line: { color: c.urgente ? C.rojo : i <= corte ? C.teal : "B7C2C0", width: 0 }, objectName: `barra ${c.codigo}` });
-      // Si el nombre no cabe, se achica la letra (hasta 5,5 pt); solo si aun así no cabe se corta.
-      const fsAj = Math.max(5.5, Math.min(fsName, (h * 72 - 8) / (c.nombre.length * 0.58)));
-      const maxCar = Math.floor((h * 72 - 8) / (fsAj * 0.58));
-      if (maxCar >= 4 && h > 0.4) {
-        const t = c.nombre.length > maxCar ? `${c.nombre.slice(0, maxCar - 1).trim()}…` : c.nombre;
-        T(b, t, { x: cx - h / 2, y: yB(c.brecha) + h / 2 - anchoBarra / 2, w: h, h: anchoBarra, rotate: 270, fontSize: fsAj, bold: true, color: C.blanco, align: "left", valign: "middle", objectName: `nombre ${c.codigo}` });
-      }
-      T(b, n > 18 ? String(Math.round(c.brecha)) : String(c.brecha), { x: cx - 0.2, y: yB(c.brecha) - 0.17, w: 0.4, h: 0.16, fontSize: n > 18 ? 6.5 : 7.5, bold: true, color: C.navy, align: "center", valign: "middle" });
-      T(b, c.codigo, { x: cx - bw / 2, y: base + 0.04, w: bw, h: 0.18, fontSize: n > 18 ? 6 : 7.5, bold: true, color: C.navy, align: "center", valign: "middle" });
-    });
-    // Línea de % acumulado
-    top.forEach((c, i) => {
-      const cx = px0 + bw * i + bw / 2, cy = yA(c.acum);
-      if (i < top.length - 1) {
-        const nx = px0 + bw * (i + 1) + bw / 2, ny = yA(top[i + 1].acum);
-        b.addShape(pres.shapes.LINE, { x: cx, y: Math.min(cy, ny), w: nx - cx, h: Math.abs(ny - cy), flipV: ny < cy, line: { color: C.navy, width: 2 }, objectName: "línea acumulado" });
-      }
-      b.addShape(pres.shapes.OVAL, { x: cx - 0.035, y: cy - 0.035, w: 0.07, h: 0.07, fill: { color: C.navy }, line: { color: C.navy, width: 0 } });
+    const x80 = xB + 0.8 * wB;
+    b.addShape(pres.shapes.LINE, { x: x80, y: y0 - 0.05, w: 0, h: n * rowH + 0.05, line: { color: C.naranja, width: 1, dashType: "dash" } });
+    filasP.forEach((c, i) => {
+      const y = y0 + i * rowH, rojo = i < nRojo, col = rojo ? C.rojo : C.teal;
+      const maxCar = Math.floor((xN * 72) / (fsP * 0.56));
+      const nom = `${c.codigo} · ${c.nombre}`;
+      T(b, nom.length > maxCar ? `${nom.slice(0, maxCar - 1).trim()}…` : nom, { x: ax0, y, w: xN, h: rowH, fontSize: fsP, bold: rojo, color: rojo ? C.rojo : C.navy, align: "right", valign: "middle", objectName: `nombre ${c.codigo}` });
+      b.addShape(pres.shapes.RECTANGLE, { x: xB, y: y + (rowH - barH) / 2, w: Math.max(0.02, (c.logroP / 100) * wB), h: barH, fill: { color: col }, line: { color: col, width: 0 }, objectName: `barra ${c.codigo}` });
+      T(b, `${c.logroP}%`, { x: xB + (c.logroP / 100) * wB + 0.05, y, w: 0.5, h: rowH, fontSize: fsP, bold: true, color: col, valign: "middle" });
     });
     // Leyenda
-    b.addShape(pres.shapes.RECTANGLE, { x: 2.3, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.teal }, line: { color: C.teal, width: 0 } });
-    T(b, "Brecha (pts)", { x: 2.5, y: 4.75, w: 0.9, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
-    b.addShape(pres.shapes.LINE, { x: 3.6, y: 4.85, w: 0.25, h: 0, line: { color: C.navy, width: 2 } });
-    T(b, "% acumulado", { x: 3.9, y: 4.75, w: 1, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
-    b.addShape(pres.shapes.RECTANGLE, { x: 5.0, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.rojo }, line: { color: C.rojo, width: 0 } });
-    T(b, "Crítica con logro ≤ 50 %", { x: 5.2, y: 4.75, w: 1.6, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
-    T(b, `${corte + 1} de ${top.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). Detalle en las láminas siguientes.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
+    b.addShape(pres.shapes.RECTANGLE, { x: 0.9, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.rojo }, line: { color: C.rojo, width: 0 } });
+    T(b, "5 con menor cumplimiento", { x: 1.1, y: 4.75, w: 1.7, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    b.addShape(pres.shapes.RECTANGLE, { x: 3.0, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.teal }, line: { color: C.teal, width: 0 } });
+    T(b, "Resto de las preguntas", { x: 3.2, y: 4.75, w: 1.5, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    b.addShape(pres.shapes.LINE, { x: 4.8, y: 4.85, w: 0.25, h: 0, line: { color: C.naranja, width: 1, dashType: "dash" } });
+    T(b, "80 % de logro", { x: 5.1, y: 4.75, w: 1.2, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    T(b, `Las 5 con menor cumplimiento concentran el ${top[Math.min(4, n - 1)].acum}% de la brecha total.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
 
     // Resultado general + mini evolución del índice
     const g = datos.general;
@@ -181,7 +165,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
         valGridLine: { color: "E2E6E5", size: 0.5 }, catGridLine: { style: "none" },
       });
     }
-    T(b, `Evolución del índice por ${g.semanal ? "semana" : "mes"}`, { x: 7.15, y: 4.25, w: 2.4, h: 0.2, fontSize: 7.5, color: C.gris });
+    T(b, `Evolución del índice por ${g.semanal ? "medición" : "mes"}`, { x: 7.15, y: 4.25, w: 2.4, h: 0.2, fontSize: 7.5, color: C.gris });
     T(b, `Efectivas ${g.dist.efectiva} · En desarrollo ${g.dist.desarrollo} · Intervención ${g.dist.intervencion}`, { x: 7.15, y: 4.5, w: 2.4, h: 0.45, fontSize: 8, color: C.navy, valign: "top" });
 
     // Detalle: cada pregunta con su nombre y su gráfico de líneas (porcentaje en cada medición)
