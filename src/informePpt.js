@@ -98,22 +98,23 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   }
 
   // ── Evolución por dimensión ──
-  const e = nueva("Evolución por dimensión", ev ? `Puntaje promedio por ${ev.semanal ? "semana" : "mes"} · ${datos.nEval} evaluaciones` : "");
+  const e = nueva("Evolución por dimensión", ev ? `Puntaje promedio por ${ev.modo === "fecha" ? "fecha de medición" : ev.modo === "semana" ? "semana" : "mes"} · ${datos.nEval} evaluaciones` : "");
   if (!ev) T(e, "Sin evaluaciones enviadas en el periodo.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
   else {
-    const llena = (serie) => { let ult = null; const sinInicio = serie.find((v) => v !== null) ?? 0; return serie.map((v) => { if (v !== null) ult = v; return ult ?? sinInicio; }); };
     const paleta = [C.teal, C.navy, C.ambar, C.naranja, C.verde, C.gris, C.rojo, "7A5AA6"];
-    e.addChart(pres.charts.LINE, ev.filas.map((f) => ({ name: corta(f.nombre, 28), labels: ev.cols.map((c) => c.etiqueta), values: llena(f.serie) })), {
-      x: 0.4, y: 1.15, w: 5.6, h: 3.95, chartColors: paleta, lineSize: 2.5, lineDataSymbolSize: 7,
+    const muchas = ev.cols.length > 8;
+    e.addChart(pres.charts.LINE, ev.filas.map((f) => ({ name: corta(f.nombre, 28), labels: ev.cols.map((c) => c.etiqueta), values: f.serie })), {
+      x: 0.3, y: 1.15, w: 6.1, h: 3.95, chartColors: paleta.slice(0, ev.filas.length), lineSize: 2.5, lineDataSymbolSize: 7,
+      showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', dataLabelFontSize: muchas ? 6.5 : 8, dataLabelFontFace: FONT, dataLabelColor: C.navy, displayBlanksAs: "gap",
       showLegend: true, legendPos: "b", legendFontSize: 9, legendFontFace: FONT, legendColor: C.navy,
-      catAxisLabelFontSize: 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris,
+      catAxisLabelFontSize: muchas ? 7 : 9, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris, catAxisLabelRotate: muchas ? 270 : 0,
       valAxisLabelFontSize: 9, valAxisLabelFontFace: FONT, valAxisLabelColor: C.gris, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 20,
       valGridLine: { color: "E2E6E5", size: 0.75 }, catGridLine: { style: "none" },
     });
     const rows = [[th("Dimensión"), th("Prom.", "center"), th("vs ant.", "center")]];
     ev.filas.forEach((f) => rows.push([tc(corta(f.nombre, 24), { bold: true, fontSize: 9 }), tc(`${f.prom}%`, { align: "center", bold: true, color: colorDim(f.prom) }), tc(flecha(f.delta), { align: "center", bold: true, color: colorFlecha(f.delta), fontSize: 9 })]));
-    e.addTable(rows, { x: 6.2, y: 1.3, w: 3.4, colW: [1.7, 0.8, 0.9], rowH: 0.34, border: borde, valign: "middle" });
-    T(e, "Si una semana o mes no tuvo evaluaciones de una dimensión, la línea mantiene el valor anterior. «vs ant.»: puntos porcentuales frente a un periodo de igual largo previo.", { x: 6.2, y: 4.35, w: 3.4, h: 0.75, fontSize: 8, color: C.gris, valign: "top" });
+    e.addTable(rows, { x: 6.5, y: 1.3, w: 3.1, colW: [1.6, 0.7, 0.8], rowH: 0.34, border: borde, valign: "middle" });
+    T(e, "Cada punto es el promedio de esa dimensión en la fecha de medición. «vs ant.»: puntos porcentuales frente a un periodo de igual largo previo.", { x: 6.5, y: 4.4, w: 3.1, h: 0.7, fontSize: 8, color: C.gris, valign: "top" });
   }
 
   // ── Pareto de preguntas por brecha (todas) + resultado general ──
@@ -137,7 +138,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const fsName = bw < 0.22 ? 6.5 : bw < 0.3 ? 7.5 : 8.5;
     top.forEach((c, i) => {
       const x = px0 + bw * i + (bw - anchoBarra) / 2, h = Math.max(0.02, base - yB(c.brecha)), cx = px0 + bw * i + bw / 2;
-      b.addShape(pres.shapes.RECTANGLE, { x, y: yB(c.brecha), w: anchoBarra, h, fill: { color: i <= corte ? C.teal : "B7C2C0" }, line: { color: i <= corte ? C.teal : "B7C2C0", width: 0 }, objectName: `barra ${c.codigo}` });
+      b.addShape(pres.shapes.RECTANGLE, { x, y: yB(c.brecha), w: anchoBarra, h, fill: { color: c.critico ? C.rojo : i <= corte ? C.teal : "B7C2C0" }, line: { color: c.critico ? C.rojo : i <= corte ? C.teal : "B7C2C0", width: 0 }, objectName: `barra ${c.codigo}` });
       const maxCar = Math.floor((h * 72 - 8) / (fsName * 0.58));
       if (maxCar >= 4 && h > 0.45) {
         const t = c.nombre.length > maxCar ? `${c.nombre.slice(0, maxCar - 1).trim()}…` : c.nombre;
@@ -160,6 +161,8 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     T(b, "Brecha (pts)", { x: 2.5, y: 4.75, w: 0.9, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
     b.addShape(pres.shapes.LINE, { x: 3.6, y: 4.85, w: 0.25, h: 0, line: { color: C.navy, width: 2 } });
     T(b, "% acumulado", { x: 3.9, y: 4.75, w: 1, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
+    b.addShape(pres.shapes.RECTANGLE, { x: 5.0, y: 4.8, w: 0.14, h: 0.1, fill: { color: C.rojo }, line: { color: C.rojo, width: 0 } });
+    T(b, "Crítica", { x: 5.2, y: 4.75, w: 0.7, h: 0.2, fontSize: 8, color: C.navy, valign: "middle" });
     T(b, `${corte + 1} de ${top.length} preguntas explican el ${top[corte].acum}% de la brecha total (barras turquesa). Detalle en las láminas siguientes.`, { x: 0.5, y: 5.0, w: 6.2, h: 0.25, fontSize: 8, color: C.gris });
 
     // Resultado general + mini evolución del índice
@@ -179,36 +182,24 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     T(b, `Evolución del índice por ${g.semanal ? "semana" : "mes"}`, { x: 7.15, y: 4.25, w: 2.4, h: 0.2, fontSize: 7.5, color: C.gris });
     T(b, `Efectivas ${g.dist.efectiva} · En desarrollo ${g.dist.desarrollo} · Intervención ${g.dist.intervencion}`, { x: 7.15, y: 4.5, w: 2.4, h: 0.45, fontSize: 8, color: C.navy, valign: "top" });
 
-    // Detalle: todas las preguntas, 11 por lámina
-    const PORP = 11;
+    // Detalle: cada pregunta con su nombre y su gráfico de líneas (porcentaje en cada medición)
+    const PORP = 5;
     const nPag = Math.ceil(top.length / PORP);
     for (let pg = 0; pg < nPag; pg++) {
-      const d = nueva(`Brecha por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · ● = pregunta crítica · Semanal = evolución del logro de la pregunta por semana");
-      const rows = [[th("#", "center"), th("Cód."), th("Pregunta"), th("Dimensión"), th("Logro", "center"), th("Brecha", "center"), th("Acum.", "center"), th("vs ant.", "center"), th("Semanal", "center")]];
-      top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => rows.push([
-        tc(pg * PORP + i + 1, { align: "center", bold: true, fontSize: 8.5 }), tc(c.codigo, { bold: true, fontSize: 8.5 }),
-        tc(corta(String(c.clave).split(" · ").slice(1).join(" · ") || c.clave, 46) + (c.critico ? " ●" : ""), { fontSize: 8.5 }), tc(corta(c.bloque, 22), { fontSize: 8.5 }),
-        tc(`${c.cumplimiento}%`, { align: "center", fontSize: 8.5, color: colorDim(c.cumplimiento) }), tc(`${c.brecha}`, { align: "center", bold: true, color: C.rojo, fontSize: 8.5 }),
-        tc(`${c.acum}%`, { align: "center", fontSize: 8.5 }), tc(flecha(c.delta), { align: "center", bold: true, color: colorFlecha(c.delta), fontSize: 8 }), tc(""),
-      ]));
-      const colW = [0.35, 0.55, 2.75, 1.5, 0.65, 0.7, 0.7, 0.7, 1.1];
-      d.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW, rowH: 0.3, border: borde, valign: "middle" });
-      // Mini gráfico de evolución semanal de cada pregunta (líneas dibujadas sobre la última columna)
-      const sx = 0.5 + colW.slice(0, 8).reduce((t, v) => t + v, 0) + 0.12, sw = colW[8] - 0.24;
+      const d = nueva(`Evolución por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · porcentaje de logro en cada medición · en rojo = pregunta crítica");
       top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => {
-        const v = (c.serie || []).map((x, k) => ({ x, k })).filter((o) => o.x !== null);
-        const cy = 1.2 + 0.3 * (i + 1) + 0.15;
-        if (v.length < 2) return T(d, "—", { x: sx, y: cy - 0.1, w: sw, h: 0.2, fontSize: 8, color: C.gris, align: "center", valign: "middle" });
-        const lo = Math.max(0, Math.min(...v.map((o) => o.x)) - 5), hi = Math.min(100, Math.max(...v.map((o) => o.x)) + 5);
-        const total = (c.serie || []).length - 1 || 1;
-        const pt = (o) => [sx + (o.k / total) * sw, cy + 0.1 - ((o.x - lo) / (hi - lo || 1)) * 0.2];
-        v.forEach((o, j) => {
-          if (j === v.length - 1) return;
-          const [x1, y1] = pt(o), [x2, y2] = pt(v[j + 1]);
-          d.addShape(pres.shapes.LINE, { x: x1, y: Math.min(y1, y2), w: Math.max(0.001, x2 - x1), h: Math.abs(y2 - y1), flipV: y2 < y1, line: { color: C.teal, width: 1.5 } });
+        const y = 1.18 + i * 0.78;
+        d.addShape(pres.shapes.LINE, { x: 0.5, y: y + 0.76, w: 9, h: 0, line: { color: "E2E6E5", width: 0.75 } });
+        T(d, [{ text: `${c.codigo}  `, options: { bold: true, color: c.critico ? C.rojo : C.teal } }, { text: c.nombre + (c.critico ? "  ● crítica" : ""), options: { bold: true, color: c.critico ? C.rojo : C.navy } }], { x: 0.5, y: y + 0.05, w: 2.9, h: 0.5, fontSize: 10, valign: "top" });
+        T(d, `Brecha ${c.brecha} pts · logro ${c.cumplimiento}%`, { x: 0.5, y: y + 0.52, w: 2.9, h: 0.2, fontSize: 8, color: C.gris, valign: "middle" });
+        const pts = (c.serie || []).map((v, k) => ({ v, e: (c.semanas || [])[k] })).filter((o) => o.v !== null);
+        if (pts.length === 0) return T(d, "Sin mediciones", { x: 3.6, y: y + 0.25, w: 5, h: 0.25, fontSize: 9, color: C.gris });
+        d.addChart(pres.charts.LINE, [{ name: "Logro", labels: pts.map((o) => o.e), values: pts.map((o) => o.v) }], {
+          x: 3.5, y, w: 6.1, h: 0.76, chartColors: [c.critico ? C.rojo : C.teal], lineSize: 2, lineDataSymbolSize: 6, showLegend: false,
+          showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', dataLabelFontSize: 7.5, dataLabelFontFace: FONT, dataLabelColor: C.navy,
+          catAxisLabelFontSize: 7, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris, valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 125,
+          valGridLine: { style: "none" }, catGridLine: { style: "none" },
         });
-        const [ex, ey] = pt(v[v.length - 1]);
-        d.addShape(pres.shapes.OVAL, { x: ex - 0.035, y: ey - 0.035, w: 0.07, h: 0.07, fill: { color: C.teal }, line: { color: C.teal, width: 0 } });
       });
     }
   }
@@ -225,38 +216,65 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     m.addTable(rows, { x: 0.5, y: 2.4, w: 9, colW: [3.8, 1.2, 1.4, 1.4, 1.2], rowH: 0.32, border: borde, valign: "middle" });
     if (cm.lideres.length > 7) T(m, `y ${cm.lideres.length - 7} líderes más`, { x: 0.5, y: 5.0, w: 9, h: 0.22, fontSize: 8, color: C.gris });
   }
-  if (cm.vencidos.length) {
-    const v = nueva("Compromisos vencidos o no cumplidos", "Los más recientes del periodo");
-    const rows = [[th("Líder"), th("Compromiso"), th("Plazo", "center"), th("Responsable")]];
-    cm.vencidos.forEach((c) => rows.push([tc(corta(c.lider, 24), { bold: true, fontSize: 9 }), tc(corta(c.accion, 90), { fontSize: 9 }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 9 }), tc(corta(c.responsable, 22), { fontSize: 9 })]));
-    v.addTable(rows, { x: 0.5, y: 1.3, w: 9, colW: [1.9, 4.6, 0.8, 1.7], rowH: 0.4, border: borde, valign: "middle" });
+  // Todas las acciones comprometidas (las vencidas en rojo)
+  if (cm.filas && cm.filas.length) {
+    const POR_A = 8;
+    const nA = Math.ceil(cm.filas.length / POR_A);
+    for (let pg = 0; pg < nA; pg++) {
+      const v = nueva(`Acciones comprometidas${nA > 1 ? ` (${pg + 1}/${nA})` : ""}`, "Todas las acciones del periodo · vencidas o no cumplidas en rojo");
+      const rows = [[th("Líder"), th("Acción comprometida"), th("Responsable"), th("Plazo", "center"), th("Estado", "center")]];
+      cm.filas.slice(pg * POR_A, pg * POR_A + POR_A).forEach((c) => {
+        const mala = ["Vencido", "No cumplido"].includes(c.estado);
+        rows.push([tc(corta(c.lider, 24), { bold: true, fontSize: 8.5 }), tc(corta(c.accion, 150), { fontSize: 8.5, color: mala ? C.rojo : C.navy }), tc(corta(c.responsable, 22), { fontSize: 8.5 }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8.5 }), tc(c.estado, { align: "center", bold: true, fontSize: 8.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy })]);
+      });
+      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.6, 4.3, 1.4, 0.8, 0.9], rowH: 0.45, border: borde, valign: "middle" });
+    }
   }
 
-  // ── Oportunidades y fortalezas ──
-  const o = nueva("Oportunidades de mejora y fortalezas", "Lo que más se repite en el feedback de las evaluaciones");
+  // ── Oportunidades y fortalezas: resumen ──
+  const o = nueva("Oportunidades de mejora y fortalezas", "Lo que más se repite en el feedback de las evaluaciones · en rojo, criterios críticos");
   const op = datos.opor;
   const col = (x, titulo, color, items, vacio) => {
     o.addShape(pres.shapes.RECTANGLE, { x, y: 1.3, w: 4.4, h: 0.05, fill: { color }, line: { color, width: 0 } });
     T(o, titulo, { x, y: 1.4, w: 4.4, h: 0.35, fontSize: 12, bold: true, color });
     if (!items.length) return T(o, vacio, { x, y: 1.85, w: 4.4, h: 0.4, fontSize: 10, color: C.gris });
-    T(o, items.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < items.length - 1, paraSpaceAfter: 5 } })), { x, y: 1.85, w: 4.4, h: 2.4, fontSize: 10.5, color: C.navy, valign: "top" });
+    T(o, items.map((g, i) => ({ text: `${corta(g.criterio, 44)} — ${g.n}`, options: { bullet: true, breakLine: i < items.length - 1, paraSpaceAfter: 4, color: g.critico ? C.rojo : C.navy, bold: !!g.critico } })), { x, y: 1.85, w: 4.4, h: 2.2, fontSize: 10, color: C.navy, valign: "top" });
   };
-  col(0.5, `Oportunidades más frecuentes (${op.total})`, C.ambar, op.oportunidades.slice(0, 6).map((g) => `${corta(g.criterio, 48)} — ${g.n}`), "Sin oportunidades registradas.");
-  col(5.1, "Fortalezas más frecuentes", C.verde, op.fortalezas.slice(0, 6).map((g) => `${corta(g.criterio, 48)} — ${g.n}`), "Sin fortalezas registradas.");
+  col(0.5, `Oportunidades más frecuentes (${op.total})`, C.ambar, op.oportunidades.slice(0, 7), "Sin oportunidades registradas.");
+  col(5.1, "Fortalezas más frecuentes", C.verde, op.fortalezas.slice(0, 7), "Sin fortalezas registradas.");
   if (op.repetidas.length) {
-    T(o, "Se repiten en el mismo líder", { x: 0.5, y: 4.0, w: 9, h: 0.3, fontSize: 11, bold: true, color: C.rojo });
-    T(o, op.repetidas.slice(0, 3).map((x) => `${x.lider} · ${corta(x.criterio, 40)} (×${x.n})`).join("     "), { x: 0.5, y: 4.3, w: 9, h: 0.6, fontSize: 9.5, color: C.navy, valign: "top" });
+    T(o, "Se repiten en el mismo líder", { x: 0.5, y: 4.15, w: 9, h: 0.3, fontSize: 11, bold: true, color: C.rojo });
+    T(o, op.repetidas.slice(0, 3).map((x) => `${x.lider} · ${corta(x.criterio, 40)} (×${x.n})`).join("     "), { x: 0.5, y: 4.45, w: 9, h: 0.6, fontSize: 9.5, color: C.rojo, valign: "top" });
   }
 
-  // ── Feedback de la reunión ──
-  const f = nueva("Feedback de la reunión", `${datos.fb.sesiones} sesiones · ${datos.fb.conFb} con feedback escrito`);
-  if (!datos.fb.citas.length) T(f, "Ninguna sesión del periodo tiene feedback de la reunión escrito.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
-  datos.fb.citas.slice(0, 4).forEach((c, i) => {
-    const y = 1.25 + i * 0.97;
-    f.addShape(pres.shapes.RECTANGLE, { x: 0.5, y, w: 0.06, h: 0.85, fill: { color: C.teal2 }, line: { color: C.teal2, width: 0 } });
-    T(f, `${c.lider || "—"} · ${c.referencia} · ${c.fecha}`, { x: 0.7, y, w: 8.8, h: 0.25, fontSize: 9, bold: true, color: C.gris });
-    T(f, corta(c.texto, 260), { x: 0.7, y: y + 0.27, w: 8.8, h: 0.58, fontSize: 10, color: C.navy, valign: "top" });
-  });
+  // Tarjetas con los comentarios de las personas (se reparten en las láminas que hagan falta)
+  const tarjetas = (titulo, sub, items, color, campos) => {
+    const CHARS = 145, LH = 0.14;
+    const alto = (it) => { const lineas = campos(it).reduce((n, [et, t]) => n + Math.max(1, Math.ceil((et.length + 2 + t.length) / CHARS)), 0); return 0.34 + lineas * LH + 0.1; };
+    const paginas = []; let act = [], usado = 0;
+    items.forEach((it) => { const h = alto(it); if (act.length && usado + h > 4.0) { paginas.push(act); act = []; usado = 0; } act.push({ it, h }); usado += h; });
+    if (act.length) paginas.push(act);
+    paginas.forEach((pgItems, k) => {
+      const sl = nueva(`${titulo}${paginas.length > 1 ? ` (${k + 1}/${paginas.length})` : ""}`, sub);
+      let y = 1.15;
+      pgItems.forEach(({ it, h }) => {
+        const rojo = it.critico;
+        sl.addShape(pres.shapes.RECTANGLE, { x: 0.5, y, w: 0.06, h: h - 0.06, fill: { color: rojo ? C.rojo : color }, line: { color: rojo ? C.rojo : color, width: 0 } });
+        T(sl, [{ text: `${it.lider} · ${it.reunion || ""} · ${it.fecha}`, options: { color: C.gris } }, { text: it.criterio ? `  ·  ${it.criterio}${rojo ? " (crítico)" : ""}` : "", options: { color: rojo ? C.rojo : C.navy } }], { x: 0.7, y, w: 8.8, h: 0.24, fontSize: 8.5, bold: true, valign: "middle" });
+        T(sl, campos(it).map(([et, t], i, arr) => ({ text: `${et}: `, options: { bold: true, color: C.gris, breakLine: false } })).flatMap((r, i) => [r, { text: campos(it)[i][1], options: { color: C.navy, breakLine: i < campos(it).length - 1 } }]), { x: 0.7, y: y + 0.26, w: 8.8, h: h - 0.36, fontSize: 8.5, valign: "top" });
+        y += h;
+      });
+    });
+  };
+  const camposFb = (x) => [["Situación", x.situacion], ["Comportamiento", x.comportamiento], ["Impacto", x.impacto]].filter(([, t]) => t);
+  if (op.detalleOportunidades.length) tarjetas("Comentarios · oportunidades de mejora", "Lo que registraron los evaluadores · en rojo, criterios críticos", op.detalleOportunidades, C.ambar, camposFb);
+  if (op.detalleFortalezas.length) tarjetas("Comentarios · fortalezas", "Lo que registraron los evaluadores", op.detalleFortalezas, C.verde, camposFb);
+
+  // ── Feedback de la reunión (todo) ──
+  if (!datos.fb.citas.length) {
+    const f = nueva("Feedback de la reunión", `${datos.fb.sesiones} sesiones · ${datos.fb.conFb} con feedback escrito`);
+    T(f, "Ninguna sesión del periodo tiene feedback de la reunión escrito.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
+  } else tarjetas("Feedback de la reunión", `${datos.fb.sesiones} sesiones · ${datos.fb.conFb} con feedback escrito`, datos.fb.citas.map((c) => ({ lider: c.lider || "—", reunion: c.referencia, fecha: c.fecha, criterio: "", texto: c.texto })), C.teal2, (x) => [["Comentario", x.texto]]);
 
   await pres.writeFile({ fileName: nombreArchivo });
 }
