@@ -150,7 +150,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
   const fmt = (i) => { const [y, m, d] = i.split("-"); return `${d}-${m}-${y}`; };
   const nSes = sesSel.size, nEx = exclEv.size + exclLid.size;
   const textoFiltros = [
-    nSes ? `Sesiones: ${sesiones.filter((x) => sesSel.has(x.id)).map((x) => x.nombre).join(", ")}` : "",
+    nSes ? `Reuniones: ${sesiones.filter((x) => sesSel.has(x.id)).map((x) => x.nombre).join(", ")}` : "",
     nEx ? `Sin: ${[...evaluadores.filter((x) => exclEv.has(x.k)), ...lideres.filter((x) => exclLid.has(x.k))].map((x) => x.nombre).join(", ")}` : "",
   ].filter(Boolean).join(" · ");
   const periodo = !rangoValido ? "" : `del ${fmt(desde)} al ${fmt(hasta)}`;
@@ -234,6 +234,14 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
             <option value="anio">Año completo</option>
           </select>
         </div>
+        <div>
+          <div className="ca-label">Reunión</div>
+          <select style={{ ...sel, maxWidth: 260 }} value={sesSel.size === 1 ? [...sesSel][0] : sesSel.size > 1 ? "__varias" : ""} onChange={(e) => { const v = e.target.value; if (v !== "__varias") setSesSel(v ? new Set([v]) : new Set()); }}>
+            <option value="">Todas las reuniones</option>
+            {sesSel.size > 1 && <option value="__varias">{sesSel.size} reuniones elegidas</option>}
+            {sesiones.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+          </select>
+        </div>
         {tipo === "mes" && <div><div className="ca-label">Mes</div><select style={sel} value={pMes} onChange={(e) => cambiar("mes", pAnio, Number(e.target.value))}>{MESES.map((m, i) => <option key={m} value={i}>{m}</option>)}</select></div>}
         {tipo === "tri" && <div><div className="ca-label">Trimestre</div><select style={sel} value={pTri} onChange={(e) => cambiar("tri", pAnio, pMes, Number(e.target.value))}>{["T1 · ene–mar", "T2 · abr–jun", "T3 · jul–sep", "T4 · oct–dic"].map((t, i) => <option key={t} value={i}>{t}</option>)}</select></div>}
         {tipo === "sem" && <div><div className="ca-label">Semestre</div><select style={sel} value={pSem} onChange={(e) => cambiar("sem", pAnio, pMes, pTri, Number(e.target.value))}>{["S1 · ene–jun", "S2 · jul–dic"].map((t, i) => <option key={t} value={i}>{t}</option>)}</select></div>}
@@ -260,13 +268,13 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
 
       <details className="ca-card no-imprimir" style={{ marginBottom: 14 }}>
         <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 14 }}>
-          Sesiones y personas {nSes || nEx ? <span style={{ fontWeight: 600, color: "#5F5E5A" }}>· {nSes ? `${nSes} sesión${nSes === 1 ? "" : "es"}` : "todas las sesiones"}{nEx ? ` · ${nEx} persona${nEx === 1 ? "" : "s"} fuera` : ""}</span> : <span style={{ fontWeight: 600, color: "#5F5E5A" }}>· todas</span>}
+          Varias reuniones y personas {nSes || nEx ? <span style={{ fontWeight: 600, color: "#5F5E5A" }}>· {nSes ? `${nSes} reunión${nSes === 1 ? "" : "es"}` : "todas las reuniones"}{nEx ? ` · ${nEx} persona${nEx === 1 ? "" : "s"} fuera` : ""}</span> : <span style={{ fontWeight: 600, color: "#5F5E5A" }}>· todas</span>}
         </summary>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 16, marginTop: 10 }}>
           <div>
-            <div className="ca-label">Sesión (reunión) · vacío = todas</div>
+            <div className="ca-label">Reuniones · vacío = todas</div>
             <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid #E2DFD6", borderRadius: 8, padding: "4px 8px" }}>
-              {sesiones.length === 0 && <span style={{ fontSize: 12.5, color: "#888780" }}>Sin sesiones.</span>}
+              {sesiones.length === 0 && <span style={{ fontSize: 12.5, color: "#888780" }}>Sin reuniones.</span>}
               {sesiones.map((x) => <label key={x.id} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, padding: "2px 0", cursor: "pointer" }}><input type="checkbox" checked={sesSel.has(x.id)} onChange={() => alternar(sesSel, setSesSel, x.id)} /> {x.nombre}</label>)}
             </div>
           </div>
