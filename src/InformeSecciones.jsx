@@ -299,7 +299,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
     if (!onDatos) return;
     onDatos({
       evolucion, brechas, comp, opor, general, indice: indiceGen, nEval: evRango.length,
-      fb: { sesiones: fb.sesiones, conFb: fb.conFb, citas: fb.todas.map((e) => ({ lider: e.lider, referencia: referenciaEval(e, ""), fecha: dd(fechaCdR(e)), texto: (e.feedback.reunion || "").trim() })) },
+      fb: { sesiones: fb.sesiones, conFb: fb.conFb, citas: fb.todas.map((e) => ({ lider: e.lider, evaluador: e.evaluadorNombre || "", referencia: referenciaEval(e, ""), fecha: dd(fechaCdR(e)), texto: (e.feedback.reunion || "").trim() })) },
     });
   });
 

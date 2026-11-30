@@ -6,6 +6,7 @@ const colorCump = (p) => (p === null || p === undefined ? C.gris : p >= 95 ? C.v
 const colorDim = (p) => (p === null || p === undefined ? C.gris : p >= 85 ? C.verde : p >= 70 ? C.ambar : C.rojo);
 const corta = (t, n) => { const s = String(t || ""); return s.length > n ? `${s.slice(0, n - 1).trim()}…` : s; };
 const flecha = (d) => (d === null || d === undefined ? "—" : d > 0.4 ? `▲ +${d.toFixed(1)}` : d < -0.4 ? `▼ ${d.toFixed(1)}` : "＝");
+const colLogro = (v) => (v < 80 ? C.rojo : v < 95 ? C.ambar : C.verde);
 const colorFlecha = (d) => (d === null || d === undefined || Math.abs(d) <= 0.4 ? C.gris : d > 0 ? C.verde : C.rojo);
 
 async function dataUrl(url) {
@@ -169,19 +170,28 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const PORP = 5;
     const nPag = Math.ceil(top.length / PORP);
     for (let pg = 0; pg < nPag; pg++) {
-      const d = nueva(`Evolución por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "De mayor a menor brecha · porcentaje de logro en cada medición · en rojo = pregunta crítica con logro de 50 % o menos");
+      const d = nueva(`Evolución por pregunta${nPag > 1 ? ` (${pg + 1}/${nPag})` : ""}`, "Logro de la pregunta en cada medición · rojo bajo 80 %, amarillo de 80 a 95 %, verde de 95 a 100 %");
       top.slice(pg * PORP, pg * PORP + PORP).forEach((c, i) => {
         const y = 1.18 + i * 0.78;
-        d.addShape(pres.shapes.LINE, { x: 0.5, y: y + 0.76, w: 9, h: 0, line: { color: "E2E6E5", width: 0.75 } });
-        T(d, [{ text: `${c.codigo}  `, options: { bold: true, color: c.urgente ? C.rojo : C.teal } }, { text: c.nombre, options: { bold: true, color: c.urgente ? C.rojo : C.navy } }, { text: c.critico ? "   ● crítica" : "", options: { bold: true, color: c.urgente ? C.rojo : C.gris, fontSize: 8.5 } }], { x: 0.5, y: y + 0.05, w: 2.9, h: 0.5, fontSize: 10, valign: "top" });
+        d.addShape(pres.shapes.LINE, { x: 0.5, y: y + 0.76, w: 9, h: 0, line: { color: "D9DEDD", width: 0.75 } });
+        T(d, [{ text: `${c.codigo}  `, options: { bold: true, color: C.navy } }, { text: c.nombre, options: { bold: true, color: C.navy } }, { text: c.critico ? "   (crítica)" : "", options: { color: C.gris, fontSize: 8.5 } }], { x: 0.5, y: y + 0.05, w: 2.9, h: 0.5, fontSize: 10, valign: "top" });
         T(d, `Brecha ${c.brecha} pts · logro ${c.cumplimiento}%`, { x: 0.5, y: y + 0.52, w: 2.9, h: 0.2, fontSize: 8, color: C.gris, valign: "middle" });
         const pts = (c.serie || []).map((v, k) => ({ v, e: (c.semanas || [])[k] })).filter((o) => o.v !== null);
         if (pts.length === 0) return T(d, "Sin mediciones", { x: 3.6, y: y + 0.25, w: 5, h: 0.25, fontSize: 9, color: C.gris });
-        d.addChart(pres.charts.LINE, [{ name: "Logro", labels: pts.map((o) => o.e), values: pts.map((o) => o.v) }], {
-          x: 3.5, y, w: 6.1, h: 0.76, chartColors: [c.urgente ? C.rojo : C.teal], lineSize: 2, lineDataSymbolSize: 6, showLegend: false,
-          showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', dataLabelFontSize: 7.5, dataLabelFontFace: FONT, dataLabelColor: C.navy,
-          catAxisLabelFontSize: 7, catAxisLabelFontFace: FONT, catAxisLabelColor: C.gris, valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 125,
-          valGridLine: { style: "none" }, catGridLine: { style: "none" },
+        const gx = 3.5, gw = 6.1, slot = gw / pts.length, top0 = y + 0.2, bot0 = y + 0.5;
+        const px = (k) => gx + slot * (k + 0.5), py = (v) => bot0 - (Math.max(0, Math.min(100, v)) / 100) * (bot0 - top0);
+        d.addShape(pres.shapes.LINE, { x: gx, y: bot0 + 0.05, w: gw, h: 0, line: { color: "9AA8A5", width: 0.75 } });
+        pts.forEach((o, k) => {
+          if (k < pts.length - 1) {
+            const x1 = px(k), y1 = py(o.v), x2 = px(k + 1), y2 = py(pts[k + 1].v);
+            d.addShape(pres.shapes.LINE, { x: x1, y: Math.min(y1, y2), w: x2 - x1, h: Math.abs(y2 - y1), flipV: y2 < y1, line: { color: "9AA8A5", width: 1, dashType: "dash" } });
+          }
+        });
+        pts.forEach((o, k) => {
+          const col = colLogro(o.v);
+          d.addShape(pres.shapes.OVAL, { x: px(k) - 0.05, y: py(o.v) - 0.05, w: 0.1, h: 0.1, fill: { color: col }, line: { color: col, width: 0 } });
+          T(d, `${Math.round(o.v)}%`, { x: px(k) - slot / 2, y: py(o.v) - 0.2, w: slot, h: 0.15, fontSize: slot < 0.4 ? 6.5 : 7.5, color: C.navy, align: "center", valign: "middle" });
+          if (pts.length <= 18 || k % 2 === 0) T(d, o.e || "", { x: px(k) - slot / 2, y: bot0 + 0.08, w: slot, h: 0.15, fontSize: 7, color: C.gris, align: "center", valign: "middle" });
         });
       });
     }
@@ -204,39 +214,40 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     const POR_A = 4;
     const nA = Math.ceil(cm.filas.length / POR_A);
     for (let pg = 0; pg < nA; pg++) {
-      const v = nueva(`Acciones comprometidas y respuestas${nA > 1 ? ` (${pg + 1}/${nA})` : ""}`, "Acción, estado y respuestas del líder y del evaluador · vencidas o no cumplidas en rojo");
-      const rows = [[th("Líder"), th("Acción comprometida"), th("Plazo", "center"), th("Estado", "center"), th("Respuestas")]];
+      const v = nueva(`Acciones comprometidas y respuestas${nA > 1 ? ` (${pg + 1}/${nA})` : ""}`, "Acción comprometida, quién la emitió, su estado y las respuestas del líder y del evaluador");
+      const rows = [[th("Líder"), th("Emitido por"), th("Acción comprometida"), th("Plazo", "center"), th("Estado", "center"), th("Respuestas")]];
       cm.filas.slice(pg * POR_A, pg * POR_A + POR_A).forEach((c) => {
         const mala = ["Vencido", "No cumplido"].includes(c.estado);
         const resp = (c.respuestas || []).length
           ? c.respuestas.flatMap((x, i, arr) => [{ text: `${x.t}${x.c ? ": " : ""}`, options: { bold: true, color: C.gris, fontSize: 7.5, breakLine: false } }, { text: x.c || "", options: { color: C.navy, fontSize: 7.5, breakLine: i < arr.length - 1 } }])
           : [{ text: "Sin respuesta", options: { color: C.gris, fontSize: 7.5 } }];
-        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8.5 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 170), { fontSize: 8, color: mala ? C.rojo : C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8.5 }), tc(c.estado, { align: "center", bold: true, fontSize: 8.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
+        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8.5 }), tc(corta(c.evaluador || "—", 22), { fontSize: 8 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 170), { fontSize: 8, color: mala ? C.rojo : C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8.5 }), tc(c.estado, { align: "center", bold: true, fontSize: 8.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
       });
-      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.2, 2.6, 0.6, 0.85, 3.75], rowH: [0.3, 0.85, 0.85, 0.85, 0.85], border: borde, valign: "middle" });
+      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.05, 1.05, 2.3, 0.65, 0.8, 3.15], rowH: [0.3, 0.85, 0.85, 0.85, 0.85], border: borde, valign: "middle" });
     }
   }
 
   // ── Oportunidades y fortalezas: resumen ──
-  const o = nueva("Oportunidades de mejora y fortalezas", "Solo las preguntas del Pareto (80 % de la brecha) y las 5 mejor evaluadas · en rojo, críticas con logro de 50 % o menos");
+  const o = nueva("Oportunidades de mejora y fortalezas", "Preguntas con menor cumplimiento (80 % de la brecha) y las 5 mejor evaluadas");
   const op = datos.opor;
   const col = (x, titulo, color, items, vacio) => {
-    o.addShape(pres.shapes.RECTANGLE, { x, y: 1.3, w: 4.4, h: 0.05, fill: { color }, line: { color, width: 0 } });
-    T(o, titulo, { x, y: 1.4, w: 4.4, h: 0.35, fontSize: 12, bold: true, color });
+    o.addShape(pres.shapes.LINE, { x, y: 1.32, w: 4.4, h: 0, line: { color: C.navy, width: 1 } });
+    T(o, titulo, { x, y: 1.4, w: 4.4, h: 0.35, fontSize: 11, bold: true, color: C.navy });
     if (!items.length) return T(o, vacio, { x, y: 1.85, w: 4.4, h: 0.4, fontSize: 10, color: C.gris });
-    T(o, items.map((g, i) => ({ text: `${corta(g.criterio, 44)} — ${g.n}`, options: { bullet: true, breakLine: i < items.length - 1, paraSpaceAfter: 4, color: g.urgente ? C.rojo : C.navy, bold: !!g.urgente } })), { x, y: 1.85, w: 4.4, h: 2.2, fontSize: 10, color: C.navy, valign: "top" });
+    T(o, items.map((g, i) => ({ text: `${corta(g.criterio, 44)} — ${g.n}`, options: { bullet: true, breakLine: i < items.length - 1, paraSpaceAfter: 4, color: C.navy } })), { x, y: 1.85, w: 4.4, h: 2.2, fontSize: 10, color: C.navy, valign: "top" });
   };
   col(0.5, `Oportunidades en las ${op.nVitales} preguntas del Pareto (${op.total} de ${op.registradasOp})`, C.ambar, op.oportunidades.slice(0, 7), "Sin oportunidades registradas.");
   col(5.1, `Fortalezas en las 5 mejor evaluadas (${op.fortalezas.reduce((t, g) => t + g.n, 0)} de ${op.registradasFo})`, C.verde, op.fortalezas.slice(0, 7), "Sin fortalezas registradas.");
   if (op.repetidas.length) {
-    T(o, "Se repiten en el mismo líder", { x: 0.5, y: 4.15, w: 9, h: 0.3, fontSize: 11, bold: true, color: C.rojo });
-    T(o, op.repetidas.slice(0, 3).map((x) => `${x.lider} · ${corta(x.criterio, 40)} (×${x.n})`).join("     "), { x: 0.5, y: 4.45, w: 9, h: 0.6, fontSize: 9.5, color: C.rojo, valign: "top" });
+    T(o, "Se repiten en el mismo líder", { x: 0.5, y: 4.15, w: 9, h: 0.3, fontSize: 11, bold: true, color: C.navy });
+    T(o, op.repetidas.slice(0, 3).map((x) => `${x.lider} · ${corta(x.criterio, 40)} (×${x.n})`).join("     "), { x: 0.5, y: 4.45, w: 9, h: 0.6, fontSize: 9.5, color: C.navy, valign: "top" });
   }
 
   // Tarjetas con los comentarios de las personas (se reparten en las láminas que hagan falta)
   const tarjetas = (titulo, sub, items, color, campos) => {
-    const CHARS = 145, LH = 0.14;
-    const alto = (it) => { const lineas = campos(it).reduce((n, [et, t]) => n + Math.max(1, Math.ceil((et.length + 2 + t.length) / CHARS)), 0); return 0.34 + lineas * LH + 0.1; };
+    const CHARS = 150, LH = 0.14;
+    const hdr = (it) => (it.criterio ? 0.4 : 0.22);
+    const alto = (it) => { const lineas = campos(it).reduce((n, [et, t]) => n + Math.max(1, Math.ceil((et.length + 2 + t.length) / CHARS)), 0); return hdr(it) + lineas * LH + 0.14; };
     const paginas = []; let act = [], usado = 0;
     items.forEach((it) => { const h = alto(it); if (act.length && usado + h > 4.0) { paginas.push(act); act = []; usado = 0; } act.push({ it, h }); usado += h; });
     if (act.length) paginas.push(act);
@@ -245,22 +256,23 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
       let y = 1.15;
       pgItems.forEach(({ it, h }) => {
         const rojo = it.urgente;
-        sl.addShape(pres.shapes.RECTANGLE, { x: 0.5, y, w: 0.06, h: h - 0.06, fill: { color: rojo ? C.rojo : color }, line: { color: rojo ? C.rojo : color, width: 0 } });
-        T(sl, [{ text: `${it.lider} · ${it.reunion || ""} · ${it.fecha}`, options: { color: C.gris } }, { text: it.criterio ? `  ·  ${it.criterio}${it.critico ? " (crítico)" : ""}` : "", options: { color: rojo ? C.rojo : C.navy } }], { x: 0.7, y, w: 8.8, h: 0.24, fontSize: 8.5, bold: true, valign: "middle" });
-        T(sl, campos(it).map(([et, t], i, arr) => ({ text: `${et}: `, options: { bold: true, color: C.gris, breakLine: false } })).flatMap((r, i) => [r, { text: campos(it)[i][1], options: { color: C.navy, breakLine: i < campos(it).length - 1 } }]), { x: 0.7, y: y + 0.26, w: 8.8, h: h - 0.36, fontSize: 8.5, valign: "top" });
+        T(sl, [{ text: `Emitido por ${it.evaluador || "—"}`, options: { bold: true, color: C.navy } }, { text: `   Líder evaluado: ${it.lider || "—"}${it.reunion ? ` · ${it.reunion}` : ""} · ${it.fecha}`, options: { color: C.gris } }], { x: 0.5, y, w: 9, h: 0.2, fontSize: 8.5, valign: "middle" });
+        if (it.criterio) T(sl, `${it.criterio}${it.critico ? " (crítica)" : ""}`, { x: 0.5, y: y + 0.2, w: 9, h: 0.2, fontSize: 8.5, bold: true, color: rojo ? C.rojo : C.navy, valign: "middle" });
+        T(sl, campos(it).flatMap(([et, t], i, arr) => [{ text: `${et}: `, options: { bold: true, color: C.gris, breakLine: false } }, { text: t, options: { color: C.navy, breakLine: i < arr.length - 1 } }]), { x: 0.5, y: y + hdr(it) + 0.02, w: 9, h: h - hdr(it) - 0.1, fontSize: 8.5, valign: "top" });
+        sl.addShape(pres.shapes.LINE, { x: 0.5, y: y + h - 0.05, w: 9, h: 0, line: { color: "D9DEDD", width: 0.75 } });
         y += h;
       });
     });
   };
   const camposFb = (x) => [["Situación", x.situacion], ["Comportamiento", x.comportamiento], ["Impacto", x.impacto]].filter(([, t]) => t);
-  if (op.detalleOportunidades.length) tarjetas("Comentarios · oportunidades de mejora", "Comentarios de las preguntas del Pareto, de mayor a menor brecha · en rojo, críticas con logro de 50 % o menos", op.detalleOportunidades, C.ambar, camposFb);
+  if (op.detalleOportunidades.length) tarjetas("Comentarios · oportunidades de mejora", "Comentarios de las preguntas con menor cumplimiento, de mayor a menor brecha", op.detalleOportunidades, C.ambar, camposFb);
   if (op.detalleFortalezas.length) tarjetas("Comentarios · fortalezas", "Comentarios de las 5 preguntas mejor evaluadas", op.detalleFortalezas, C.verde, camposFb);
 
   // ── Feedback de la reunión (todo) ──
   if (!datos.fb.citas.length) {
     const f = nueva("Feedback de la reunión", `${datos.fb.sesiones} sesiones · ${datos.fb.conFb} con feedback escrito`);
     T(f, "Ninguna sesión del periodo tiene feedback de la reunión escrito.", { x: 0.5, y: 1.4, w: 9, h: 0.4, fontSize: 12, color: C.gris });
-  } else tarjetas("Feedback de la reunión", `${datos.fb.sesiones} sesiones · ${datos.fb.conFb} con feedback escrito`, datos.fb.citas.map((c) => ({ lider: c.lider || "—", reunion: c.referencia, fecha: c.fecha, criterio: "", texto: c.texto })), C.teal2, (x) => [["Comentario", x.texto]]);
+  } else tarjetas("Feedback de la reunión", `${datos.fb.sesiones} sesiones · ${datos.fb.conFb} con feedback escrito`, datos.fb.citas.map((c) => ({ lider: c.lider || "—", evaluador: c.evaluador, reunion: c.referencia, fecha: c.fecha, criterio: "", texto: c.texto })), C.teal2, (x) => [["Comentario", x.texto]]);
 
   await pres.writeFile({ fileName: nombreArchivo });
 }
