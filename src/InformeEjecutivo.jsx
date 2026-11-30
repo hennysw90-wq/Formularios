@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import logoLomasBayas from "./assets/logo-lomasbayas.png";
 import { filaDeEvaluador, esLaPersona, tramosDe } from "./asignaciones.js";
 import { fechaCdR } from "./estadisticas.js";
 import InformeSecciones from "./InformeSecciones.jsx";
@@ -59,6 +60,8 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     return out;
   }, [desde, hasta, rangoValido]);
 
+  const datosRef = useRef(null);
+  const [exportando, setExportando] = useState(false);
   const [cierres, setCierres] = useState(new Map());
   useEffect(() => listarCierres(setCierres, () => {}), []);
 
@@ -150,6 +153,26 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     setTimeout(() => { w.print(); }, 300);
   }
 
+  async function ppt() {
+    if (!datosRef.current) return;
+    setExportando(true);
+    try {
+      const { exportarPpt } = await import("./informePpt.js");
+      await exportarPpt({
+        formulario: formularioNombre || "Todos los formularios",
+        periodo: `Del ${fmt(desde)} al ${fmt(hasta)}`,
+        cump: { filas, hechas, exigido, reales, general, verde, ambar, rojo, frase },
+        datos: datosRef.current,
+        logoUrl: logoLomasBayas,
+        nombreArchivo: `Informe-ejecutivo-${desde}_${hasta}.pptx`,
+      });
+    } catch (e) {
+      window.alert(`No se pudo generar el PowerPoint (${e.message || e}).`);
+    } finally {
+      setExportando(false);
+    }
+  }
+
   function csv() {
     const cab = ["Evaluador", "Área", ...meses.map((m) => `${CORTOS[m.mes]}-${m.anio}`), "Hechas", "Exigidas", "%"];
     const l = [cab, ...filas.map((f) => [f.nombre, f.area, ...f.porMes.map((x) => (x.exigido ? `${x.hechas}/${x.exigido}` : "")), f.hechas, f.exigido, f.porcentaje ?? ""])];
@@ -196,6 +219,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         </div>
         <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
           <button type="button" style={chip} disabled={!filas.length} onClick={csv}>⬇ CSV</button>
+          <button type="button" style={chip} disabled={exportando || !rangoValido} onClick={ppt}>{exportando ? "Generando…" : "📊 PowerPoint"}</button>
           <button type="button" style={{ ...chip, background: "var(--verde, #009899)", color: "#fff", borderColor: "var(--verde, #009899)" }} disabled={!filas.length} onClick={imprimir}>🖨 Imprimir / PDF</button>
         </div>
       </div>
@@ -264,7 +288,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
               <p style={{ fontSize: 11.5, color: "#888780", margin: "10px 0 0" }}>Semáforo: 95–100 % verde · 80–95 % ámbar · bajo 80 % rojo. «Hechas» cuenta hasta lo exigido; lo realizado de más se muestra entre paréntesis. Cada periodo (semana, quincena, mes o fecha programada) cuenta según el día en que cierra, dentro del rango. Lo que aún no vence no castiga.</p>
             </>
           )}
-          <InformeSecciones evRango={evRango} previo={previo} base={base} desde={desde} hasta={hasta} cierres={cierres} />
+          <InformeSecciones evRango={evRango} previo={previo} base={base} desde={desde} hasta={hasta} cierres={cierres} onDatos={(d) => { datosRef.current = d; }} />
         </div>
       )}
     </div>

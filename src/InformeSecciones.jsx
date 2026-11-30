@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { fechaCdR, porBloque, porCriterio, compromisos as listarCompromisos, norm } from "./estadisticas.js";
 import { referenciaEval } from "./referencia.js";
 
@@ -27,7 +27,7 @@ function Spark({ valores, w = 90, h = 24 }) {
 }
 
 /** Secciones del informe ejecutivo que salen de las evaluaciones enviadas en el rango. */
-export default function InformeSecciones({ evRango, previo, base, desde, hasta, cierres }) {
+export default function InformeSecciones({ evRango, previo, base, desde, hasta, cierres, onDatos = null }) {
   // ── Evolución por dimensión ─────────────────────────────────────────
   const evolucion = useMemo(() => {
     if (!evRango.length) return null;
@@ -128,6 +128,16 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
     });
     return { sesiones: evRango.length, conFb: con.length, citas: con.slice(0, 5), porReunion: [...porReunion.values()].sort((a, b) => b.sesiones - a.sesiones).slice(0, 8) };
   }, [evRango]);
+
+  const indiceGen = evRango.length ? Math.round((evRango.reduce((s, e) => s + (e.resultado?.indice ?? 0), 0) / evRango.length) * 10) / 10 : null;
+  // Entrega lo calculado al informe (para exportarlo a PowerPoint sin recalcular).
+  useEffect(() => {
+    if (!onDatos) return;
+    onDatos({
+      evolucion, brechas, comp, opor, indice: indiceGen, nEval: evRango.length,
+      fb: { sesiones: fb.sesiones, conFb: fb.conFb, citas: fb.citas.map((e) => ({ lider: e.lider, referencia: referenciaEval(e, ""), fecha: dd(fechaCdR(e)), texto: (e.feedback.reunion || "").trim() })) },
+    });
+  });
 
   const sinDatos = <p style={{ color: "var(--texto-suave)", fontSize: 13.5 }}>Sin evaluaciones enviadas en este periodo.</p>;
   const indice = evRango.length ? Math.round((evRango.reduce((s, e) => s + (e.resultado?.indice ?? 0), 0) / evRango.length) * 10) / 10 : null;
