@@ -29,6 +29,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
   const [elegido, setElegido] = useState(null); // { clave, fecha }
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [nuevo, setNuevo] = useState(null); // { clave, fecha } al crear un día
   const [soloPendientes, setSoloPendientes] = useState(false);
   const [vista, setVista] = useState("calendario"); // "calendario" | "gantt"
   const [anclando, setAnclando] = useState(false);
@@ -102,6 +103,28 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
     setAviso("");
     setElegido(null);
   }
+  // Cambiar a quién le toca el día elegido (otro evaluador de la asignación que no tenga ese día).
+  function cambiarPersonaDelDia(aClave) {
+    if (!elegido || !aClave) return;
+    const dest = borrador.find((x) => claveDe(x) === aClave);
+    if (!dest) return;
+    if ((dest.fechas || []).includes(elegido.fecha)) { setAviso(`${dest.nombre} ya tiene ese día.`); return; }
+    setBorrador((b) => b.map((x) => (claveDe(x) === elegido.clave ? { ...x, fechas: (x.fechas || []).filter((f) => f !== elegido.fecha) } : claveDe(x) === aClave ? { ...x, fechas: [...(x.fechas || []), elegido.fecha].sort() } : x)));
+    setAviso(`${ddmm(elegido.fecha)}: ahora le toca a ${dest.nombre} (se aplica al guardar).`);
+    setElegido(null);
+  }
+  // Crear un día nuevo para un evaluador (hoy o después).
+  function crearDia() {
+    if (!nuevo || !nuevo.clave || !nuevo.fecha) return setAviso("Elige la persona y el día.");
+    if (nuevo.fecha < hoy) return setAviso("El día debe ser hoy o después.");
+    const p = borrador.find((x) => claveDe(x) === nuevo.clave);
+    if (!p) return;
+    if ((p.fechas || []).includes(nuevo.fecha)) return setAviso(`${p.nombre} ya tiene ese día.`);
+    setBorrador((b) => b.map((x) => (claveDe(x) === nuevo.clave ? { ...x, fechas: [...(x.fechas || []), nuevo.fecha].sort() } : x)));
+    setAviso(`Se agregó ${p.nombre} el ${ddmm(nuevo.fecha)} (se aplica al guardar).`);
+    setMes(nuevo.fecha.slice(0, 7));
+    setNuevo(null);
+  }
   function eliminarElegido() {
     if (!elegido) return;
     const p = borrador.find((x) => claveDe(x) === elegido.clave);
@@ -122,6 +145,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
       await onGuardar(borrador);
       setEditando(false);
       setBorrador(null);
+      setNuevo(null);
       setAviso("✓ Calendario guardado.");
     } catch (e) {
       setAviso(`No se pudo guardar (${e.code || e.message}).`);
@@ -177,8 +201,9 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
         )}
         {programada && onGuardar && !editando && <button type="button" style={btn} onClick={empezarEdicion}>✋ Mover o eliminar días (pide clave)</button>}
         {editando && <>
+          <button type="button" style={btn} disabled={guardando} onClick={() => { setElegido(null); setNuevo(nuevo ? null : { clave: claveDe((borrador || [])[0] || {}), fecha: hoy }); }}>➕ Agregar día</button>
           <button type="button" style={{ ...btn, background: "var(--verde, #009899)", color: "#fff", borderColor: "var(--verde, #009899)" }} disabled={!cambios || guardando} onClick={guardar}>{guardando ? "Guardando…" : "Guardar cambios"}</button>
-          <button type="button" style={btn} disabled={guardando} onClick={() => { setEditando(false); setBorrador(null); setElegido(null); setAviso(""); }}>Cancelar</button>
+          <button type="button" style={btn} disabled={guardando} onClick={() => { setEditando(false); setBorrador(null); setElegido(null); setNuevo(null); setAviso(""); }}>Cancelar</button>
         </>}
       </div>
       {horario && (
@@ -202,13 +227,31 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
           <button type="button" style={btn} disabled={anclando} onClick={() => setHorario(null)}>Cancelar</button>
         </div>
       )}
-      {editando && <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 600, color: "#8A5A12" }}>Modo mover: arrastra un nombre a otro día, o tócalo y luego toca el día (en Gantt, la casilla de su fila). Solo lo que no está hecho, a hoy o después.</p>}
+      {editando && <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 600, color: "#8A5A12" }}>Modo mover: arrastra un nombre a otro día, o tócalo y luego toca el día (en Gantt, la casilla de su fila). Con un nombre elegido también puedes cambiar la persona o eliminar el día; «➕ Agregar día» (o tocar un día vacío) crea uno nuevo. Solo lo que no está hecho, a hoy o después.</p>}
       {editando && elegido && (() => { const p = (borrador || []).find((x) => claveDe(x) === elegido.clave); return (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 10px", padding: "8px 12px", background: "#FFF6E5", border: "1px solid #E8C879", borderRadius: 10, fontSize: 13 }}>
           <span><b>{p?.nombre}</b> · {ddmm(elegido.fecha)} — toca otro día para moverla, o:</span>
+          <select style={{ ...btn, fontWeight: 600, maxWidth: 240 }} value="" onChange={(e) => cambiarPersonaDelDia(e.target.value)} aria-label="Cambiar la persona de este día">
+            <option value="">✎ Cambiar persona…</option>
+            {(borrador || []).filter((x) => claveDe(x) !== elegido.clave && !(x.fechas || []).includes(elegido.fecha)).map((x) => <option key={claveDe(x)} value={claveDe(x)}>{x.nombre}</option>)}
+          </select>
           <button type="button" style={{ ...btn, background: "#C0392B", borderColor: "#C0392B", color: "#fff" }} onClick={eliminarElegido}>🗑 Eliminar solo este día</button>
           <button type="button" style={btn} onClick={() => setElegido(null)}>Cancelar selección</button>
         </div>); })()}
+      {editando && nuevo && (
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap", margin: "0 0 10px", padding: "8px 12px", background: "#EAF6F1", border: "1px solid #9FD3C0", borderRadius: 10, fontSize: 13 }}>
+          <label style={{ fontSize: 12, fontWeight: 700 }}>Persona<br />
+            <select style={{ ...btn, fontWeight: 600, maxWidth: 240 }} value={nuevo.clave} onChange={(e) => setNuevo({ ...nuevo, clave: e.target.value })}>
+              {(borrador || []).map((x) => <option key={claveDe(x)} value={claveDe(x)}>{x.nombre}</option>)}
+            </select>
+          </label>
+          <label style={{ fontSize: 12, fontWeight: 700 }}>Día<br />
+            <input type="date" min={hoy} value={nuevo.fecha} onChange={(e) => setNuevo({ ...nuevo, fecha: e.target.value })} style={{ fontSize: 14, padding: "5px 6px", border: "1px solid #D3D1C7", borderRadius: 8 }} />
+          </label>
+          <button type="button" style={{ ...btn, background: "var(--verde, #009899)", borderColor: "var(--verde, #009899)", color: "#fff" }} onClick={crearDia}>Agregar</button>
+          <button type="button" style={btn} onClick={() => setNuevo(null)}>Cerrar</button>
+        </div>
+      )}
       {aviso && <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 700, color: aviso.startsWith("✓") ? "#0F6E56" : "#993C1D" }}>{aviso}</p>}
 
       {/* Área para pantallazo */}
@@ -288,7 +331,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
                 const finde = i % 7 >= 5;
                 return (
                   <div key={i}
-                    onClick={() => d && elegido && moverA(iso)}
+                    onClick={() => { if (d && elegido) moverA(iso); else if (d && editando && iso >= hoy) setNuevo({ clave: nuevo?.clave || claveDe((borrador || [])[0] || {}), fecha: iso }); }}
                     onDragOver={(e) => { if (d && editando) e.preventDefault(); }}
                     onDrop={(e) => { e.preventDefault(); if (d && elegido) moverA(iso); }}
                     style={{ minHeight: 78, padding: "5px 6px", cursor: elegido && d ? "pointer" : "default", background: !d ? "#FBFAF7" : elegido && iso >= hoy ? "#F4FBF9" : finde ? "#FCFBF8" : "#fff", boxShadow: esHoy ? "inset 0 0 0 2px #D69A2D" : "none" }}>
