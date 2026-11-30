@@ -221,7 +221,7 @@ export function compromisos(lista, hoy = hoyISO()) {
       let estado;
       if (posterior) estado = ETIQUETA_SEGUIMIENTO[posterior.feedback?.seguimiento] || "Revisado";
       else estado = c.fecha && c.fecha < hoy ? "Vencido" : "Pendiente";
-      return { id: e.id, rutina: referenciaEval(e, ""), lider: e.lider, accion: c.accion, responsable: c.responsable || e.lider, fecha: c.fecha || "", fechaCdR: fechaCdR(e), estado };
+      return { id: e.id, rutina: referenciaEval(e, ""), lider: e.lider, accion: c.accion, responsable: c.responsable || e.lider, fecha: c.fecha || "", fechaCdR: fechaCdR(e), estado, seguimiento: posterior ? ETIQUETA_SEGUIMIENTO[posterior.feedback?.seguimiento] || "Revisado" : "", seguimientoComentario: (posterior?.feedback?.seguimientoComentario || "").trim(), seguimientoFecha: posterior ? fechaCdR(posterior) : "", seguimientoPor: posterior?.evaluadorNombre || "" };
     })
     .sort((a, b) => b.fechaCdR.localeCompare(a.fechaCdR));
 }

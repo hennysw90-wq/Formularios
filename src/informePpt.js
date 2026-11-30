@@ -218,16 +218,19 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   }
   // Todas las acciones comprometidas (las vencidas en rojo)
   if (cm.filas && cm.filas.length) {
-    const POR_A = 8;
+    const POR_A = 4;
     const nA = Math.ceil(cm.filas.length / POR_A);
     for (let pg = 0; pg < nA; pg++) {
-      const v = nueva(`Acciones comprometidas${nA > 1 ? ` (${pg + 1}/${nA})` : ""}`, "Todas las acciones del periodo · vencidas o no cumplidas en rojo");
-      const rows = [[th("Líder"), th("Acción comprometida"), th("Responsable"), th("Plazo", "center"), th("Estado", "center")]];
+      const v = nueva(`Acciones comprometidas y respuestas${nA > 1 ? ` (${pg + 1}/${nA})` : ""}`, "Acción, estado y respuestas del líder y del evaluador · vencidas o no cumplidas en rojo");
+      const rows = [[th("Líder"), th("Acción comprometida"), th("Plazo", "center"), th("Estado", "center"), th("Respuestas")]];
       cm.filas.slice(pg * POR_A, pg * POR_A + POR_A).forEach((c) => {
         const mala = ["Vencido", "No cumplido"].includes(c.estado);
-        rows.push([tc(corta(c.lider, 24), { bold: true, fontSize: 8.5 }), tc(corta(c.accion, 150), { fontSize: 8.5, color: mala ? C.rojo : C.navy }), tc(corta(c.responsable, 22), { fontSize: 8.5 }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8.5 }), tc(c.estado, { align: "center", bold: true, fontSize: 8.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy })]);
+        const resp = (c.respuestas || []).length
+          ? c.respuestas.flatMap((x, i, arr) => [{ text: `${x.t}${x.c ? ": " : ""}`, options: { bold: true, color: C.gris, fontSize: 7.5, breakLine: false } }, { text: x.c || "", options: { color: C.navy, fontSize: 7.5, breakLine: i < arr.length - 1 } }])
+          : [{ text: "Sin respuesta", options: { color: C.gris, fontSize: 7.5 } }];
+        rows.push([tc(corta(c.lider, 22), { bold: true, fontSize: 8.5 }), tc(corta(`${c.accion}${c.responsable && c.responsable !== c.lider ? ` (resp.: ${c.responsable})` : ""}`, 170), { fontSize: 8, color: mala ? C.rojo : C.navy }), tc(c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—", { align: "center", fontSize: 8.5 }), tc(c.estado, { align: "center", bold: true, fontSize: 8.5, color: mala ? C.rojo : ["Ejecutado", "Cumplido"].includes(c.estado) ? C.verde : C.navy }), { text: resp, options: { fontFace: FONT, valign: "top" } }]);
       });
-      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.6, 4.3, 1.4, 0.8, 0.9], rowH: 0.45, border: borde, valign: "middle" });
+      v.addTable(rows, { x: 0.5, y: 1.2, w: 9, colW: [1.2, 2.6, 0.6, 0.85, 3.75], rowH: [0.3, 0.85, 0.85, 0.85, 0.85], border: borde, valign: "middle" });
     }
   }
 

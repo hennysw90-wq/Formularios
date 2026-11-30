@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { fechaCdR, porBloque, porCriterio, compromisos as listarCompromisos, norm } from "./estadisticas.js";
 import { referenciaEval } from "./referencia.js";
+import { MOTIVOS_RECHAZO } from "./compromisosLider.js";
 
 const CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const colorP = (p) => (p === null || p === undefined ? "#888780" : p >= 85 ? "#0f6e56" : p >= 70 ? "#ba7517" : "#993c1d"); // umbrales por defecto del formulario
@@ -205,7 +206,14 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
       let estado = c.estado;
       if (cierre?.estado === "ejecutado") estado = "Ejecutado";
       else if (cierre?.estado === "rechazado") estado = "Rechazado";
-      return { ...c, estado };
+      // Respuestas: lo que contestó el líder y lo que vio el evaluador en la evaluación siguiente.
+      const fch = (iso) => (iso ? `${String(iso).slice(8, 10)}-${String(iso).slice(5, 7)}` : "");
+      const partes = [];
+      if (cierre?.estado === "ejecutado") partes.push({ t: `Líder · ejecutado${cierre.cerradoFecha ? ` el ${fch(cierre.cerradoFecha)}` : ""}${cierre.cerradoPorNombre ? ` (${cierre.cerradoPorNombre})` : ""}`, c: (cierre.comentario || "").trim() });
+      else if (cierre?.estado === "rechazado") partes.push({ t: `Líder · rechazó: ${MOTIVOS_RECHAZO[cierre.motivoRechazo] || cierre.motivoRechazo || ""}${cierre.cerradoFecha ? ` el ${fch(cierre.cerradoFecha)}` : ""}${cierre.cerradoPorNombre ? ` (${cierre.cerradoPorNombre})` : ""}`, c: (cierre.comentario || "").trim() });
+      else if ((cierre?.comentario || "").trim()) partes.push({ t: `Líder · avance${cierre.comentadoFecha ? ` el ${fch(cierre.comentadoFecha)}` : ""}${cierre.comentadoPor ? ` (${cierre.comentadoPor})` : ""}`, c: cierre.comentario.trim() });
+      if (c.seguimiento) partes.push({ t: `Evaluador · seguimiento: ${c.seguimiento}${c.seguimientoFecha ? ` (${fch(c.seguimientoFecha)})` : ""}`, c: c.seguimientoComentario });
+      return { ...c, estado, respuestas: partes, respuesta: partes.map((x) => (x.c ? `${x.t}: ${x.c}` : x.t)).join("\n") };
     });
     const cuenta = (...es) => filas.filter((c) => es.includes(c.estado)).length;
     const porLider = new Map();
@@ -342,7 +350,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
           <div style={{ fontSize: 12.5, fontWeight: 800, margin: "12px 0 4px" }}>Todas las acciones comprometidas ({comp.filas.length})</div>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><th style={th}>Líder</th><th style={th}>Acción comprometida</th><th style={th}>Responsable</th><th style={{ ...th, textAlign: "center" }}>Plazo</th><th style={{ ...th, textAlign: "center" }}>Estado</th></tr></thead>
+              <thead><tr><th style={th}>Líder</th><th style={th}>Acción comprometida</th><th style={th}>Responsable</th><th style={{ ...th, textAlign: "center" }}>Plazo</th><th style={{ ...th, textAlign: "center" }}>Estado</th><th style={th}>Respuestas</th></tr></thead>
               <tbody>
                 {comp.filas.map((c) => (
                   <tr key={c.id}>
@@ -351,6 +359,7 @@ export default function InformeSecciones({ evRango, previo, base, desde, hasta, 
                     <td style={td}>{c.responsable}</td>
                     <td style={num}>{c.fecha ? `${c.fecha.slice(8, 10)}-${c.fecha.slice(5, 7)}` : "—"}</td>
                     <td style={{ ...num, fontWeight: 700, color: ["Vencido", "No cumplido"].includes(c.estado) ? "#993c1d" : ["Ejecutado", "Cumplido"].includes(c.estado) ? "#0f6e56" : "#5F5E5A" }}>{c.estado}</td>
+                    <td style={{ ...td, fontSize: 12 }}>{c.respuestas.length === 0 ? <span style={{ color: "#B4B2A9" }}>Sin respuesta</span> : c.respuestas.map((x, i) => <div key={i}><b>{x.t}</b>{x.c ? <>: {x.c}</> : null}</div>)}</td>
                   </tr>
                 ))}
               </tbody>
