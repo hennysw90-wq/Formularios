@@ -103,6 +103,19 @@ export default function PlanEvaluadores({ todas, formularioId = "", formularios,
     }
   }
 
+  async function crearUna(p) {
+    if (!window.confirm(`Crear la asignación «${p.reunionNombre}» (${p.formularioNombre}) con ${p.personas.length} evaluador${p.personas.length === 1 ? "" : "es"}?\nQueda con 1 vez al mes desde hoy; después ajustas la cadencia.`)) return;
+    setCreandoPropuestas(true);
+    try {
+      await guardarAsignacion({ ...p, creado: new Date().toISOString() });
+      setAviso({ tipo: "ok", texto: `Se creó «${p.reunionNombre}». Revisa la cadencia de cada evaluador.` });
+    } catch (e) {
+      setAviso({ tipo: "error", texto: `No se pudo crear (${e.code || e.message}).` });
+    } finally {
+      setCreandoPropuestas(false);
+    }
+  }
+
   async function borrar(a) {
     if (!(await pedirClave(`Eliminar la asignación «${a.reunionNombre}» (${a.formularioNombre})`, "Se borra también su historial de cumplimiento (las evaluaciones ya hechas no se borran). Si solo quieres dejar de exigirla y conservar el historial, usa «Desactivar»."))) return;
     try {
@@ -131,6 +144,14 @@ export default function PlanEvaluadores({ todas, formularioId = "", formularios,
             Hay {propuestas.length} reunión{propuestas.length === 1 ? "" : "es"} configurada{propuestas.length === 1 ? "" : "s"} dentro de los formularios (modelo anterior de la CdR) que todavía no tiene{propuestas.length === 1 ? "" : "n"} asignación.
             Puedes crearlas de una vez con sus líderes y evaluadores; quedan con 1 vez al mes y luego ajustas la cadencia.
           </p>
+          <div style={{ display: "grid", gap: 6, margin: "0 0 10px" }}>
+            {propuestas.map((p, i) => (
+              <div key={p.id || i} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13.5 }}>
+                <span style={{ flex: 1, minWidth: 200 }}>• <b>{p.formularioNombre}</b> → {p.reunionNombre} ({p.personas.length} evaluador{p.personas.length === 1 ? "" : "es"})</span>
+                <button style={btn} disabled={creandoPropuestas} onClick={() => crearUna(p)}>Crear solo esta</button>
+              </div>
+            ))}
+          </div>
           <button style={btnPrim} disabled={creandoPropuestas} onClick={crearPropuestas}>{creandoPropuestas ? "Creando…" : `Crear ${propuestas.length} asignaci${propuestas.length === 1 ? "ón" : "ones"}`}</button>
         </div>
       )}
