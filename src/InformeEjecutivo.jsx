@@ -63,8 +63,12 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     lista.forEach((a) =>
       tramosDe(a).flatMap((t) => t.personas || []).forEach((p) => {
         const u = (usuarios || []).find((d) => esLaPersona(p, d));
-        const k = p.uid || `n:${p.nombre}`;
-        if (!personas.has(k)) personas.set(k, { uid: p.uid, nombre: u?.nombreUsuario || p.nombre, area: u?.area || "" });
+        const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+        const nombre = u?.nombreUsuario || p.nombre;
+        // Una sola fila por persona, aunque aparezca con y sin uid o con distinta escritura.
+        const k = u?.uid || p.uid || `n:${sinTildes(nombre)}`;
+        const ya = [...personas.entries()].find(([kk, x]) => kk === k || sinTildes(x.nombre) === sinTildes(nombre));
+        if (!ya) personas.set(k, { uid: u?.uid || p.uid, nombre, area: u?.area || "" });
       })
     );
     if (!rangoValido) return [];
@@ -107,6 +111,27 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
   const td = { padding: "7px 8px", fontSize: 13.5, borderBottom: "1px solid #EEECE5" };
   const num = { ...td, textAlign: "center", whiteSpace: "nowrap" };
 
+  // Imprime en una ventana aparte para que el informe se reparta bien en varias hojas.
+  function imprimir() {
+    const el = document.getElementById("informe-ejecutivo");
+    if (!el) return;
+    const w = window.open("", "_blank");
+    if (!w) return window.print();
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe ejecutivo · ${formularioNombre || "Todos los formularios"} · ${periodo}</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #2C2C2A; margin: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  h2 { margin: 2px 0; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+</style></head><body>${el.innerHTML}</body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => { w.print(); }, 300);
+  }
+
   function csv() {
     const cab = ["Evaluador", "Área", ...meses.map((m) => `${CORTOS[m.mes]}-${m.anio}`), "Hechas", "Exigidas", "%"];
     const l = [cab, ...filas.map((f) => [f.nombre, f.area, ...f.porMes.map((x) => (x.exigido ? `${x.hechas}/${x.exigido}` : "")), f.hechas, f.exigido, f.porcentaje ?? ""])];
@@ -123,7 +148,6 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
 
   return (
     <div>
-      <style>{`@media print { body * { visibility: hidden !important; } #informe-ejecutivo, #informe-ejecutivo * { visibility: visible !important; } #informe-ejecutivo { position: absolute; left: 0; top: 0; width: 100%; } .no-imprimir { display: none !important; } }`}</style>
       <div className="ca-card no-imprimir" style={{ marginBottom: 14, display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
           <div className="ca-label">Periodo</div>
@@ -154,7 +178,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         </div>
         <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
           <button type="button" style={chip} disabled={!filas.length} onClick={csv}>⬇ CSV</button>
-          <button type="button" style={{ ...chip, background: "var(--verde, #009899)", color: "#fff", borderColor: "var(--verde, #009899)" }} disabled={!filas.length} onClick={() => window.print()}>🖨 Imprimir / PDF</button>
+          <button type="button" style={{ ...chip, background: "var(--verde, #009899)", color: "#fff", borderColor: "var(--verde, #009899)" }} disabled={!filas.length} onClick={imprimir}>🖨 Imprimir / PDF</button>
         </div>
       </div>
 
