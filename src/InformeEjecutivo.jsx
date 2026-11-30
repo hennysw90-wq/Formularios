@@ -12,6 +12,7 @@ const CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "
 const colorP = (p) => (p === null || p === undefined ? "#888780" : p >= 95 ? "#0f6e56" : p >= 80 ? "#ba7517" : "#993c1d");
 const pct = (h, e) => (e > 0 ? Math.round((h / e) * 100) : null);
 const idx = (anio, mes) => anio * 12 + mes;
+const sinT = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
  * Informe ejecutivo · Sección 1: cumplimiento de asignaciones (confirmaciones hechas / exigidas)
@@ -66,7 +67,13 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
   useEffect(() => listarCierres(setCierres, () => {}), []);
 
   // Evaluaciones enviadas del formulario elegido: las del rango y las del periodo anterior de igual largo.
-  const base = useMemo(() => (todas || []).filter((e) => e.estado === "enviada" && !e.anulada && (!formularioId || e.formularioId === formularioId)), [todas, formularioId]);
+  // Filtros: sesiones (reuniones) elegidas y personas que se sacan del informe.
+  const [sesSel, setSesSel] = useState(() => new Set()); // vacío = todas
+  const [exclEv, setExclEv] = useState(() => new Set()); // evaluadores excluidos (nombre sin tildes)
+  const [exclLid, setExclLid] = useState(() => new Set()); // líderes excluidos
+  const alternar = (set, setSet, k) => { const n = new Set(set); n.has(k) ? n.delete(k) : n.add(k); setSet(n); };
+  const evalsForm = useMemo(() => (todas || []).filter((e) => e.estado === "enviada" && !e.anulada && (!formularioId || e.formularioId === formularioId)), [todas, formularioId]);
+  const base = useMemo(() => evalsForm.filter((e) => (!sesSel.size || sesSel.has(e.rutinaSesionId || "")) && !exclEv.has(sinT(e.evaluadorNombre)) && !exclLid.has(sinT(e.lider))), [evalsForm, sesSel, exclEv, exclLid]);
   const sumarDias = (isoF, n) => { const d = new Date(`${isoF}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
   const evRango = useMemo(() => (rangoValido ? base.filter((e) => { const f = fechaCdR(e); return f >= desde && f <= hasta; }) : []), [base, desde, hasta, rangoValido]);
   const previo = useMemo(() => {
@@ -77,14 +84,34 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, desde, hasta, rangoValido]);
 
-  const lista = useMemo(() => (asignaciones || []).filter((a) => !formularioId || a.formularioId === formularioId), [asignaciones, formularioId]);
+  const listaForm = useMemo(() => (asignaciones || []).filter((a) => !formularioId || a.formularioId === formularioId), [asignaciones, formularioId]);
+  const lista = useMemo(() => listaForm.filter((a) => !sesSel.size || sesSel.has(a.reunionId || "")), [listaForm, sesSel]);
+
+  // Opciones de los filtros: todas las sesiones, evaluadores y líderes del formulario.
+  const sesiones = useMemo(() => {
+    const m = new Map();
+    listaForm.forEach((a) => a.reunionId && m.set(a.reunionId, a.reunionNombre || a.reunionId));
+    evalsForm.forEach((e) => e.rutinaSesionId && !m.has(e.rutinaSesionId) && m.set(e.rutinaSesionId, e.rutinaNombre || e.rutinaSesionId));
+    return [...m.entries()].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [listaForm, evalsForm]);
+  const evaluadores = useMemo(() => {
+    const m = new Map();
+    listaForm.forEach((a) => tramosDe(a).flatMap((t) => t.personas || []).forEach((p) => { const u = (usuarios || []).find((d) => esLaPersona(p, d)); const n = u?.nombreUsuario || p.nombre; if (n && !m.has(sinT(n))) m.set(sinT(n), n); }));
+    evalsForm.forEach((e) => e.evaluadorNombre && !m.has(sinT(e.evaluadorNombre)) && m.set(sinT(e.evaluadorNombre), e.evaluadorNombre));
+    return [...m.entries()].map(([k, nombre]) => ({ k, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [listaForm, evalsForm, usuarios]);
+  const lideres = useMemo(() => {
+    const m = new Map();
+    evalsForm.forEach((e) => e.lider && !m.has(sinT(e.lider)) && m.set(sinT(e.lider), e.lider));
+    return [...m.entries()].map(([k, nombre]) => ({ k, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [evalsForm]);
 
   const filas = useMemo(() => {
     const personas = new Map();
     lista.forEach((a) =>
       tramosDe(a).flatMap((t) => t.personas || []).forEach((p) => {
         const u = (usuarios || []).find((d) => esLaPersona(p, d));
-        const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+        const sinTildes = sinT;
         const nombre = u?.nombreUsuario || p.nombre;
         // Una sola fila por persona, aunque aparezca con y sin uid o con distinta escritura.
         const k = u?.uid || p.uid || `n:${sinTildes(nombre)}`;
@@ -94,6 +121,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
     );
     if (!rangoValido) return [];
     return [...personas.values()]
+      .filter((p) => !exclEv.has(sinT(p.nombre)))
       .map((p) => {
         const porMes = meses.map(({ anio, mes }) => filaDeEvaluador(p, lista, todas || [], anio, mes, hoy, { desde, hasta }));
         const exigido = porMes.reduce((s, f) => s + f.exigido, 0);
@@ -104,7 +132,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
       .filter((f) => f.exigido > 0)
       .sort((x, y) => (x.porcentaje ?? 999) - (y.porcentaje ?? 999) || x.nombre.localeCompare(y.nombre, "es"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lista, todas, usuarios, meses, rangoValido, desde, hasta]);
+  }, [lista, todas, usuarios, meses, rangoValido, desde, hasta, exclEv]);
 
   const exigido = filas.reduce((s, f) => s + f.exigido, 0);
   const hechas = filas.reduce((s, f) => s + f.hechas, 0);
@@ -120,6 +148,11 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
   });
 
   const fmt = (i) => { const [y, m, d] = i.split("-"); return `${d}-${m}-${y}`; };
+  const nSes = sesSel.size, nEx = exclEv.size + exclLid.size;
+  const textoFiltros = [
+    nSes ? `Sesiones: ${sesiones.filter((x) => sesSel.has(x.id)).map((x) => x.nombre).join(", ")}` : "",
+    nEx ? `Sin: ${[...evaluadores.filter((x) => exclEv.has(x.k)), ...lideres.filter((x) => exclLid.has(x.k))].map((x) => x.nombre).join(", ")}` : "",
+  ].filter(Boolean).join(" · ");
   const periodo = !rangoValido ? "" : `del ${fmt(desde)} al ${fmt(hasta)}`;
 
   const frase = general === null ? "" : `Entre el ${fmt(desde)} y el ${fmt(hasta)} se confirmaron ${hechas} de ${exigido} asignaciones exigidas (${general}%).` +
@@ -161,6 +194,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
       await exportarPpt({
         formulario: formularioNombre || "Todos los formularios",
         periodo: `Del ${fmt(desde)} al ${fmt(hasta)}`,
+        filtros: textoFiltros,
         cump: { filas, hechas, exigido, reales, general, verde, ambar, rojo, frase },
         datos: datosRef.current,
         logoUrl: logoLomasBayas,
@@ -224,6 +258,36 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         </div>
       </div>
 
+      <details className="ca-card no-imprimir" style={{ marginBottom: 14 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 14 }}>
+          Sesiones y personas {nSes || nEx ? <span style={{ fontWeight: 600, color: "#5F5E5A" }}>· {nSes ? `${nSes} sesión${nSes === 1 ? "" : "es"}` : "todas las sesiones"}{nEx ? ` · ${nEx} persona${nEx === 1 ? "" : "s"} fuera` : ""}</span> : <span style={{ fontWeight: 600, color: "#5F5E5A" }}>· todas</span>}
+        </summary>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 16, marginTop: 10 }}>
+          <div>
+            <div className="ca-label">Sesión (reunión) · vacío = todas</div>
+            <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid #E2DFD6", borderRadius: 8, padding: "4px 8px" }}>
+              {sesiones.length === 0 && <span style={{ fontSize: 12.5, color: "#888780" }}>Sin sesiones.</span>}
+              {sesiones.map((x) => <label key={x.id} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, padding: "2px 0", cursor: "pointer" }}><input type="checkbox" checked={sesSel.has(x.id)} onChange={() => alternar(sesSel, setSesSel, x.id)} /> {x.nombre}</label>)}
+            </div>
+          </div>
+          <div>
+            <div className="ca-label">Sacar evaluadores (marcados = fuera)</div>
+            <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid #E2DFD6", borderRadius: 8, padding: "4px 8px" }}>
+              {evaluadores.map((x) => <label key={x.k} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, padding: "2px 0", cursor: "pointer", textDecoration: exclEv.has(x.k) ? "line-through" : "none" }}><input type="checkbox" checked={exclEv.has(x.k)} onChange={() => alternar(exclEv, setExclEv, x.k)} /> {x.nombre}</label>)}
+            </div>
+          </div>
+          <div>
+            <div className="ca-label">Sacar líderes evaluados (marcados = fuera)</div>
+            <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid #E2DFD6", borderRadius: 8, padding: "4px 8px" }}>
+              {lideres.length === 0 && <span style={{ fontSize: 12.5, color: "#888780" }}>Sin líderes evaluados aún.</span>}
+              {lideres.map((x) => <label key={x.k} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, padding: "2px 0", cursor: "pointer", textDecoration: exclLid.has(x.k) ? "line-through" : "none" }}><input type="checkbox" checked={exclLid.has(x.k)} onChange={() => alternar(exclLid, setExclLid, x.k)} /> {x.nombre}</label>)}
+            </div>
+          </div>
+        </div>
+        <div style={{ marginTop: 8, fontSize: 12, color: "#5F5E5A" }}>«Sacar evaluadores» quita su cumplimiento y las evaluaciones que emitieron; «Sacar líderes» quita las evaluaciones, compromisos y feedback de esos líderes.{" "}
+          {(nSes || nEx) ? <button type="button" style={{ ...chip, padding: "3px 10px", fontSize: 12 }} onClick={() => { setSesSel(new Set()); setExclEv(new Set()); setExclLid(new Set()); }}>Limpiar filtros</button> : null}</div>
+      </details>
+
       {!rangoValido && <p style={{ color: "#993c1d", fontWeight: 700 }}>La fecha «Desde» debe ser anterior o igual a «Hasta».</p>}
       {meses.length >= 24 && <p style={{ color: "#ba7517", fontSize: 13 }}>Se consideran como máximo 24 meses.</p>}
 
@@ -231,7 +295,8 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         <div id="informe-ejecutivo" className="ca-card" style={{ padding: "18px 20px" }}>
           <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: "#5F5E5A" }}>Informe ejecutivo</div>
           <h2 style={{ margin: "2px 0 2px", fontSize: 20 }}>{formularioNombre || "Todos los formularios"}</h2>
-          <div style={{ fontSize: 13.5, color: "#5F5E5A", marginBottom: 14, textTransform: "none" }}>{periodo}</div>
+          <div style={{ fontSize: 13.5, color: "#5F5E5A", marginBottom: textoFiltros ? 2 : 14, textTransform: "none" }}>{periodo}</div>
+          {textoFiltros && <div style={{ fontSize: 12, color: "#5F5E5A", marginBottom: 14 }}>{textoFiltros}</div>}
 
           <h3 style={{ fontSize: 15, margin: "0 0 8px" }}>1 · Cumplimiento de asignaciones</h3>
           {filas.length === 0 ? (

@@ -15,7 +15,7 @@ async function dataUrl(url) {
   } catch { return null; }
 }
 
-export async function exportarPpt({ formulario, periodo, cump, datos, logoUrl, nombreArchivo }) {
+export async function exportarPpt({ formulario, periodo, filtros = "", cump, datos, logoUrl, nombreArchivo }) {
   const { default: Pptx } = await import("pptxgenjs");
   const logo = logoUrl ? await dataUrl(logoUrl) : null;
   const pres = new Pptx();
@@ -59,6 +59,7 @@ export async function exportarPpt({ formulario, periodo, cump, datos, logoUrl, n
   T(p, "Cumplimiento y resultados de las evaluaciones", { x: 1.1, y: 2.1, w: 7.8, h: 1.1, fontSize: 28, bold: true, color: C.navy, valign: "top" });
   T(p, formulario, { x: 1.1, y: 3.35, w: 7.8, h: 0.4, fontSize: 16, color: C.navy, bold: true });
   T(p, periodo, { x: 1.1, y: 3.8, w: 7.8, h: 0.35, fontSize: 13, color: C.gris });
+  if (filtros) T(p, corta(filtros, 160), { x: 1.1, y: 4.2, w: 7.8, h: 0.5, fontSize: 9.5, color: C.gris, valign: "top" });
   T(p, `Emitido el ${new Date().toLocaleDateString("es-CL")}`, { x: 1.1, y: 4.9, w: 5, h: 0.3, fontSize: 10, color: C.gris });
 
   // ── Resumen ejecutivo ──
