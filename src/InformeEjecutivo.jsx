@@ -303,7 +303,6 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
                 {[
                   ["Cumplimiento", general === null ? "—" : `${general}%`, colorP(general)],
                   ["Confirmaciones hechas", `${hechas} / ${exigido}`, undefined],
-                  ["Realizadas en total", reales, undefined],
                   ["Evaluadores en verde", verde, "#0f6e56"],
                   ["En ámbar", ambar, ambar ? "#ba7517" : undefined],
                   ["En rojo", rojo, rojo ? "#993c1d" : undefined],
@@ -333,7 +332,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
                         <td style={{ ...td, fontWeight: 700 }}>{f.nombre}</td>
                         <td style={td}>{f.area}</td>
                         {meses.length > 1 && f.porMes.map((x, i) => <td key={i} style={{ ...num, color: x.exigido ? colorP(pct(x.hechas, x.exigido)) : "#B4B2A9" }}>{x.exigido ? `${x.hechas}/${x.exigido}` : "—"}</td>)}
-                        <td style={num}><b>{f.hechas} / {f.exigido}</b>{f.reales > f.hechas ? <span style={{ color: "#5F5E5A", fontSize: 11.5 }}> (+{f.reales - f.hechas} adicional{f.reales - f.hechas === 1 ? "" : "es"})</span> : null}</td>
+                        <td style={num}><b>{f.hechas} / {f.exigido}</b></td>
                         <td style={{ ...num, fontWeight: 800, color: colorP(f.porcentaje) }}>{f.porcentaje === null ? "—" : `${f.porcentaje}%`}</td>
                       </tr>
                     ))}
