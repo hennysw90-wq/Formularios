@@ -4,6 +4,7 @@ import { listarFormularios } from "./formularios.js";
 import { listarUsuarios, verificarClave } from "./auth.js";
 import { Ejecutar } from "./MisCdR.jsx";
 import PlanEvaluadores from "./PlanEvaluadores.jsx";
+import InformeEjecutivo from "./InformeEjecutivo.jsx";
 import { listarCierres, MOTIVOS_RECHAZO } from "./compromisosLider.js";
 import { listarAsignaciones, proyectarFormulario } from "./asignaciones.js";
 import { ETIQUETA_CLASIFICACION } from "./calculo.js";
@@ -154,21 +155,23 @@ export default function Estadisticas({ usuario, soloVer = false, soloFormularios
             </div>
           </div>
           <div style={S.tabs}>
-            {[["registros", `Registros (${filtradas.length})`], ["analisis", "Análisis"], ["compromisos", "Compromisos"], ...(soloVer ? [] : [["plan", "Plan de evaluadores"]])].map(([id, t]) => (
+            {[["registros", `Registros (${filtradas.length})`], ["analisis", "Análisis"], ["compromisos", "Compromisos"], ...(soloVer ? [] : [["plan", "Plan de evaluadores"], ["informe", "Informe ejecutivo"]])].map(([id, t]) => (
               <button key={id} style={{ ...S.tab, ...(vista === id ? S.tabAct : {}) }} onClick={() => setVista(id)}>{t}</button>
             ))}
           </div>
 
           {vista === "plan" && !soloVer && <PlanEvaluadores todas={todas} formularioId={formSel} formularios={formularios} usuario={usuario} usuarios={usuarios} errorUsuarios={errorUsuarios} />}
 
-          {vista !== "plan" && todas.length === 0 && (
+          {vista === "informe" && !soloVer && <InformeEjecutivo asignaciones={asignaciones} todas={todas} usuarios={usuarios} formularioId={formSel} formularioNombre={(formsConDatos.find((f) => f.id === formSel) || {}).nombre || ""} />}
+
+          {vista !== "plan" && vista !== "informe" && todas.length === 0 && (
             <div className="cdr-molde">
               <b>Aún no hay {T.plural} enviadas{formSel ? " de este formulario" : ""}</b>
               Cuando se envíe la primera aparecerá aquí con sus filtros y estadísticas.
             </div>
           )}
 
-          {vista !== "plan" && todas.length > 0 && (
+          {vista !== "plan" && vista !== "informe" && todas.length > 0 && (
             <>
               <Filtros T={T} ocultarFormulario={!!formSel} opts={opts} filtros={filtros} onCambiar={cambiarFiltros} total={todas.filter((e) => filtros.verAnuladas || !e.anulada).length} mostradas={filtradas.length} />
               {vista === "registros" && (
