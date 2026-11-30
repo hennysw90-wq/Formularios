@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import logoLomasBayas from "./assets/logo-lomasbayas.png";
+import logoOems from "./assets/logo-oems.png";
 import { filaDeEvaluador, esLaPersona, tramosDe } from "./asignaciones.js";
 import { fechaCdR } from "./estadisticas.js";
 import InformeSecciones from "./InformeSecciones.jsx";
@@ -198,6 +199,7 @@ export default function InformeEjecutivo({ asignaciones, todas, usuarios, formul
         cump: { filas, hechas, exigido, reales, general, verde, ambar, rojo, frase },
         datos: datosRef.current,
         logoUrl: logoLomasBayas,
+        logoOemsUrl: logoOems,
         nombreArchivo: `Informe-ejecutivo-${desde}_${hasta}.pptx`,
       });
     } catch (e) {

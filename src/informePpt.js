@@ -16,9 +16,10 @@ async function dataUrl(url) {
   } catch { return null; }
 }
 
-export async function exportarPpt({ formulario, periodo, filtros = "", cump, datos, logoUrl, nombreArchivo }) {
+export async function exportarPpt({ formulario, periodo, filtros = "", cump, datos, logoUrl, logoOemsUrl, nombreArchivo }) {
   const { default: Pptx } = await import("pptxgenjs");
   const logo = logoUrl ? await dataUrl(logoUrl) : null;
+  const logoOems = logoOemsUrl ? await dataUrl(logoOemsUrl) : null;
   const pres = new Pptx();
   pres.layout = "LAYOUT_16x9"; // 10 x 5.625 pulgadas
   pres.title = `Informe ejecutivo · ${formulario}`;
@@ -30,6 +31,8 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
     objects: [
       { rect: { x: 0, y: 0, w: 10, h: 0.09, fill: { color: C.teal2 } } },
       { text: { text: `${formulario} · ${periodo}`, options: { x: 0.5, y: 5.28, w: 8, h: 0.25, fontFace: FONT, fontSize: 8, color: C.gris, margin: 0 } } },
+      ...(logoOems ? [{ image: { data: logoOems, x: 7.95, y: 5.22, w: 0.4, h: 0.34 } }] : []),
+      ...(logo ? [{ image: { data: logo, x: 8.45, y: 5.23, w: 0.58, h: 0.3 } }] : []),
     ],
     slideNumber: { x: 9.1, y: 5.28, w: 0.5, h: 0.25, fontFace: FONT, fontSize: 8, color: C.gris },
   });
@@ -56,6 +59,7 @@ export async function exportarPpt({ formulario, periodo, filtros = "", cump, dat
   p.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 0.45, h: 5.625, fill: { color: C.teal2 }, line: { color: C.teal2, width: 0 } });
   p.addShape(pres.shapes.RECTANGLE, { x: 0.45, y: 0, w: 9.55, h: 0.09, fill: { color: C.navy }, line: { color: C.navy, width: 0 } });
   if (logo) p.addImage({ data: logo, x: 7.6, y: 0.45, w: 1.9, h: 0.98 });
+  if (logoOems) p.addImage({ data: logoOems, x: 1.1, y: 0.45, w: 1.16, h: 0.98 });
   T(p, "INFORME EJECUTIVO", { x: 1.1, y: 1.7, w: 7, h: 0.35, fontSize: 12, bold: true, color: C.teal, charSpacing: 3 });
   T(p, "Cumplimiento y resultados de las evaluaciones", { x: 1.1, y: 2.1, w: 7.8, h: 1.1, fontSize: 28, bold: true, color: C.navy, valign: "top" });
   T(p, formulario, { x: 1.1, y: 3.35, w: 7.8, h: 0.4, fontSize: 16, color: C.navy, bold: true });
