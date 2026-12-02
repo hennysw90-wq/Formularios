@@ -8,6 +8,7 @@ import { sugerirUsuarios } from "./buscarUsuarios.js";
 import { useConfirmarConClave } from "./ConfirmarConClave.jsx";
 import ProgramacionAzar, { firmaSorteo, mismasReglas } from "./ProgramacionAzar.jsx";
 import CalendarioProgramado from "./CalendarioProgramado.jsx";
+import TablaProgramada from "./TablaProgramada.jsx";
 import { CALENDARIO_EJECUTIVO, sincronizarCalendarioEjecutivo } from "./calendarioEjecutivo.js";
 import { siglaDe } from "./referencia.js";
 import {
@@ -159,6 +160,7 @@ export default function PlanEvaluadores({ todas, formularioId = "", formularios,
       <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
         <button style={vistaActual === "cumplimiento" ? btnSel : btn} onClick={() => setVista("cumplimiento")}>Cumplimiento</button>
         <button style={vistaActual === "asignaciones" ? btnSel : btn} onClick={() => setVista("asignaciones")}>Asignaciones ({lista.length})</button>
+        <button style={vistaActual === "tabla" ? btnSel : btn} onClick={() => setVista("tabla")}>▦ Programación (tabla)</button>
         {vistaActual === "asignaciones" && !editando && (
           <button style={{ ...btnPrim, marginLeft: "auto" }} onClick={nueva}>+ Nueva asignación</button>
         )}
@@ -222,6 +224,10 @@ export default function PlanEvaluadores({ todas, formularioId = "", formularios,
           onNueva={nueva}
           directorio={directorio}
         />
+      )}
+
+      {!editando && vistaActual === "tabla" && (
+        <TablaProgramada asignaciones={asignaciones === null ? null : lista} evals={todas || []} formPorId={formPorId} />
       )}
 
       {!editando && vistaActual === "cumplimiento" && (

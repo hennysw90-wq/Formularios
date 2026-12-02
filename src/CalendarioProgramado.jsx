@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { hechasEnAsignacion, hoyLocalISO, etiquetaCadencia } from "./asignaciones.js";
 import { useConfirmarConClave } from "./ConfirmarConClave.jsx";
+import { TablaFilas } from "./TablaProgramada.jsx";
+import { cumplimientoDeFilas, descargarExcel, filasDeTabla } from "./tablaProgramacion.js";
 
 // Calendario de una asignación, con formato "ejecutivo" para mostrar o sacar pantallazo:
 //  - Programado al azar: cada día con quién le toca y si ya está hecha (✓), atrasada, hoy o por venir.
@@ -32,7 +34,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
   const [aviso, setAviso] = useState("");
   const [nuevo, setNuevo] = useState(null); // { clave, fecha } al crear un día
   const [soloPendientes, setSoloPendientes] = useState(false);
-  const [vista, setVista] = useState("calendario"); // "calendario" | "gantt"
+  const [vista, setVista] = useState("calendario"); // "calendario" | "gantt" | "tabla"
   const [anclando, setAnclando] = useState(false);
   // Al anclar se pide el horario en que aparece en el calendario (parte con el de la reunión, si lo tiene).
   const [horario, setHorario] = useState(null); // { inicio, fin } mientras se elige
@@ -93,6 +95,9 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
   const n = (e) => delMes.filter((i) => i.estado === e).length;
   const exigidoMes = delMes.filter((i) => i.estado !== "futura").length;
   const cumplimiento = programada && exigidoMes ? Math.round((n("hecha") * 100) / exigidoMes) : null;
+  const filasTabla = vista === "tabla" ? filasDeTabla([{ ...asignacion, personas }], evals, mes, hoy, () => formularioNombre) : [];
+  const cumplTabla = cumplimientoDeFilas(filasTabla);
+  const bajarExcel = async () => { try { await descargarExcel(filasTabla, { titulo: `${MESES[m - 1]} ${a}`, archivo: `programacion-${String(asignacion.reunionNombre || "asignacion").replace(/[^\w]+/g, "-")}-${mes}` }); } catch (e) { setAviso(`No se pudo generar el Excel (${e.message || e}).`); } };
   const moverMes = (k) => { const [yy, mm] = mes.split("-").map(Number); const d = new Date(yy, mm - 1 + k, 1); setMes(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); };
 
   const movible = (it) => editando && it.estado !== "hecha"; // también las atrasadas (para poder eliminarlas); mover solo a hoy o después
@@ -186,12 +191,13 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
         <button style={btn} onClick={() => moverMes(-1)} aria-label="Mes anterior">‹</button>
         <button style={btn} onClick={() => moverMes(1)} aria-label="Mes siguiente">›</button>
         <div style={{ display: "flex", border: "1px solid var(--borde, #D3D1C7)", borderRadius: 8, overflow: "hidden" }}>
-          {[["calendario", "📅 Calendario"], ["gantt", "▤ Gantt"]].map(([v, t]) => (
+          {[["calendario", "📅 Calendario"], ["gantt", "▤ Gantt"], ["tabla", "▦ Tabla"]].map(([v, t]) => (
             <button key={v} type="button" onClick={() => setVista(v)} style={{ border: "none", padding: "6px 11px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", background: vista === v ? "var(--verde, #009899)" : "#fff", color: vista === v ? "#fff" : "inherit" }}>{t}</button>
           ))}
         </div>
         {programada && <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={soloPendientes} onChange={(e) => setSoloPendientes(e.target.checked)} /> Ocultar las hechas</label>}
         <span style={{ flex: 1 }} />
+        {vista === "tabla" && <button type="button" style={{ ...btn, background: "var(--verde, #009899)", borderColor: "var(--verde, #009899)", color: "#fff" }} disabled={!filasTabla.length} onClick={bajarExcel}>⬇ Descargar Excel</button>}
         {onAnclar && !editando && (
           asignacion.anclarCalendario
             ? <>
@@ -296,7 +302,12 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
         </div>
 
         <div style={{ padding: 14 }}>
-          {vista === "gantt" ? (
+          {vista === "tabla" ? (
+            <div>
+              {cumplTabla.porcentaje !== null && <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 800 }}>Cumplimiento del mes: {cumplTabla.porcentaje}% ({cumplTabla.hechas} de {cumplTabla.exigible})</p>}
+              <TablaFilas filas={filasTabla} />
+            </div>
+          ) : vista === "gantt" ? (
             <div style={{ overflowX: "auto" }}>
               <table style={{ borderCollapse: "separate", borderSpacing: 2, fontSize: 11, width: "100%" }}>
                 <thead>
