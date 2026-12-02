@@ -9,6 +9,7 @@ import { useConfirmarConClave } from "./ConfirmarConClave.jsx";
 import ProgramacionAzar, { firmaSorteo, mismasReglas } from "./ProgramacionAzar.jsx";
 import CalendarioProgramado from "./CalendarioProgramado.jsx";
 import TablaProgramada from "./TablaProgramada.jsx";
+import { crearEstandarDe } from "./tablaProgramacion.js";
 import { CALENDARIO_EJECUTIVO, sincronizarCalendarioEjecutivo } from "./calendarioEjecutivo.js";
 import { siglaDe } from "./referencia.js";
 import {
@@ -369,7 +370,7 @@ function ListaAsignaciones({ onHabilitarDesfase = null, asignaciones: todasAsig,
                         <button style={btnPel} onClick={() => onEliminar(a)}>Eliminar</button>
                       </div>
                     </div>
-                    {calendarioDe === a.id && <CalendarioProgramado patioDe={patioDeAsignacion(a, f, listados)} key={a.id + (anclarDe === a.id ? ":anclar" : "")} pedirAnclaje={anclarDe === a.id} asignacion={a} evals={evals} usuario={usuario} formularioNombre={f ? f.nombre : a.formularioNombre || ""} onGuardar={estaActiva(a) && onGuardarCalendario ? (personas) => onGuardarCalendario(a, personas) : null} onHabilitarDesfase={estaActiva(a) && onHabilitarDesfase ? (persona, fecha, si) => onHabilitarDesfase(a, persona, fecha, si) : null} onAnclar={estaActiva(a) && onAnclar ? (si, h) => onAnclar(a, si, f ? f.nombre : a.formularioNombre || "", h) : null} />}
+                    {calendarioDe === a.id && <CalendarioProgramado patioDe={patioDeAsignacion(a, f, listados)} estandarDe={crearEstandarDe(() => f, listados)} key={a.id + (anclarDe === a.id ? ":anclar" : "")} pedirAnclaje={anclarDe === a.id} asignacion={a} evals={evals} usuario={usuario} formularioNombre={f ? f.nombre : a.formularioNombre || ""} onGuardar={estaActiva(a) && onGuardarCalendario ? (personas) => onGuardarCalendario(a, personas) : null} onHabilitarDesfase={estaActiva(a) && onHabilitarDesfase ? (persona, fecha, si) => onHabilitarDesfase(a, persona, fecha, si) : null} onAnclar={estaActiva(a) && onAnclar ? (si, h) => onAnclar(a, si, f ? f.nombre : a.formularioNombre || "", h) : null} />}
                   </div>
                 ))}
             </div>

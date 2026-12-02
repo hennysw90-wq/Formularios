@@ -23,7 +23,7 @@ const iniciales = (n) => String(n || "").trim().split(/\s+/).slice(0, 2).map((x)
 const btn = { border: "1px solid var(--borde, #D3D1C7)", background: "#fff", borderRadius: 8, padding: "6px 11px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const ddmm = (f) => String(f || "").split("-").reverse().slice(0, 2).join("-");
 
-export default function CalendarioProgramado({ asignacion, evals, usuario = null, onGuardar = null, onHabilitarDesfase = null, formularioNombre = "", onAnclar = null, pedirAnclaje = false, patioDe = null }) {
+export default function CalendarioProgramado({ asignacion, evals, usuario = null, onGuardar = null, onHabilitarDesfase = null, formularioNombre = "", onAnclar = null, pedirAnclaje = false, patioDe = null, estandarDe = null }) {
   const hoy = hoyLocalISO();
   const [modalClave, pedirClave] = useConfirmarConClave(usuario);
   const [editando, setEditando] = useState(false);
@@ -95,7 +95,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
   const n = (e) => delMes.filter((i) => i.estado === e).length;
   const exigidoMes = delMes.filter((i) => i.estado !== "futura").length;
   const cumplimiento = programada && exigidoMes ? Math.round((n("hecha") * 100) / exigidoMes) : null;
-  const filasTabla = vista === "tabla" ? filasDeTabla([{ ...asignacion, personas }], evals, mes, hoy, () => formularioNombre, (a2, p2, fr, f) => (fr === "programada" && patioDe ? patioDe(p2, f) : "")) : [];
+  const filasTabla = vista === "tabla" ? filasDeTabla([{ ...asignacion, personas }], evals, mes, hoy, () => formularioNombre, estandarDe || ((a2, p2, fr, f) => (fr === "programada" && patioDe ? patioDe(p2, f) : ""))) : [];
   const cumplTabla = cumplimientoDeFilas(filasTabla);
   const bajarExcel = async () => { try { await descargarExcel(filasTabla, { titulo: `${MESES[m - 1]} ${a}`, archivo: `programacion-${String(asignacion.reunionNombre || "asignacion").replace(/[^\w]+/g, "-")}-${mes}` }); } catch (e) { setAviso(`No se pudo generar el Excel (${e.message || e}).`); } };
   const moverMes = (k) => { const [yy, mm] = mes.split("-").map(Number); const d = new Date(yy, mm - 1 + k, 1); setMes(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); };
