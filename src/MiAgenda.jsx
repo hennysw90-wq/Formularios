@@ -8,6 +8,10 @@ export const TEXTO_PERIODO = { diaria: "hoy", semanal: "esta semana", quincenal:
 const DIA_CORTO = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const diaFecha = (f) => { const [a, m, d] = String(f || "").split("-").map(Number); return a ? `${DIA_CORTO[new Date(a, m - 1, d).getDay()]} ${String(d).padStart(2, "0")}-${String(m).padStart(2, "0")}` : ""; };
 export function textoProgramada(it) {
+  if (it.enRango) {
+    const rg = `${String(it.rangoDesde).split("-").reverse().join("-")} → ${String(it.rangoHasta).split("-").reverse().join("-")}`;
+    return it.completa ? `✓ Hecha en el rango ${rg}` : `Hazla cualquier día entre ${rg}`;
+  }
   if (it.conDesfase) return it.completa ? `✓ Hecha la del ${diaFecha(it.fechaProgramada)}` : `Habilitada la del ${diaFecha(it.fechaProgramada)} (puedes ingresarla con desfase)`;
   if (it.soloDiaProgramado) {
     if (it.fechaProgramada) return it.completa ? `✓ Hecha hoy${it.proxima ? ` · próxima ${diaFecha(it.proxima)}` : ""}` : "Te toca HOY (solo hoy cuenta)";

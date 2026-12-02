@@ -95,7 +95,7 @@ export default function CalendarioProgramado({ asignacion, evals, usuario = null
   const n = (e) => delMes.filter((i) => i.estado === e).length;
   const exigidoMes = delMes.filter((i) => i.estado !== "futura").length;
   const cumplimiento = programada && exigidoMes ? Math.round((n("hecha") * 100) / exigidoMes) : null;
-  const filasTabla = vista === "tabla" ? filasDeTabla([{ ...asignacion, personas }], evals, mes, hoy, () => formularioNombre) : [];
+  const filasTabla = vista === "tabla" ? filasDeTabla([{ ...asignacion, personas }], evals, mes, hoy, () => formularioNombre, (a2, p2, fr, f) => (fr === "programada" && patioDe ? patioDe(p2, f) : "")) : [];
   const cumplTabla = cumplimientoDeFilas(filasTabla);
   const bajarExcel = async () => { try { await descargarExcel(filasTabla, { titulo: `${MESES[m - 1]} ${a}`, archivo: `programacion-${String(asignacion.reunionNombre || "asignacion").replace(/[^\w]+/g, "-")}-${mes}` }); } catch (e) { setAviso(`No se pudo generar el Excel (${e.message || e}).`); } };
   const moverMes = (k) => { const [yy, mm] = mes.split("-").map(Number); const d = new Date(yy, mm - 1 + k, 1); setMes(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); };

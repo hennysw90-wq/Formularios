@@ -123,7 +123,7 @@ export function fechaLocal(iso) {
  *   exigidoVencido → solo los periodos que ya cerraron (lo que ya se debe)
  * `hechas` = lista de { periodo, fecha } (una por CdR enviada).
  */
-export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahora = new Date(), hasta = "", controlHasta = "", fechas = [], estricto = false, rango = null, exceptuadas = null) {
+export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahora = new Date(), hasta = "", controlHasta = "", fechas = [], estricto = false, rango = null, exceptuadas = null, rangoBase = "") {
   if (frecuencia === "programada") cantidad = 1; // una evaluación por fecha programada
   // controlHasta (exclusivo): fin de un tramo del historial; los periodos que cierran ese día o después ya no le tocan.
   const tope = controlHasta ? fechaLocal(controlHasta) : null;
@@ -155,10 +155,13 @@ export function celdaDelMes(frecuencia, cantidad, desde, hechas, anio, mes, ahor
   }
 
   const actual = periodoVigente(frecuencia, ahora, fechas, estricto);
+  // Ejecutar en el rango: la fecha sorteada se exige desde que empieza su semana/quincena/mes y vence cuando termina.
+  const hoyISO = hoyLocalISO(ahora);
+  const lim = rangoBase && frecuencia === "programada" ? (clave) => limitesDelPeriodo(rangoBase, clave) : null;
   const considerados = periodos.filter(
-    (p) => (p.cierra <= ahora || p.clave === actual) && periodoDentroDelControl(p.cierra, desde) && (!tope || p.cierra < tope)
+    (p) => (lim ? lim(p.clave)[0] <= hoyISO : p.cierra <= ahora || p.clave === actual) && periodoDentroDelControl(p.cierra, desde) && (!tope || p.cierra < tope)
   );
-  const cerrados = considerados.filter((p) => p.cierra <= ahora && p.clave !== actual);
+  const cerrados = considerados.filter((p) => (lim ? lim(p.clave)[1] < hoyISO : p.cierra <= ahora && p.clave !== actual));
   const contar = (ps, tope = true) =>
     ps.reduce((s, p) => { const n = lista.filter((r) => r.periodo === p.clave).length; return s + (tope ? Math.min(n, cantidad) : n); }, 0);
   // `hechas` (con tope) es lo que cuenta para el %; `reales` es lo que se hizo de verdad, para mostrarlo.
@@ -359,6 +362,17 @@ export function hechasEnAsignacion(asignacion, persona, evals, frecuencia) {
       const f = fechaLocal(fecha);
       return { id: e.id, fecha, periodo: f ? periodoVigente(frecuencia, f, persona?.fechas, soloElDia(asignacion)) : "", envio: e.fechaEnvio || "" };
     });
+  // Ejecutar en el rango: la CdR hecha cualquier día de la semana/quincena/mes cuenta para la fecha sorteada de ese periodo.
+  const baseR = baseDeRango(asignacion, { ...(persona || {}), frecuencia });
+  if (baseR) {
+    const ocupadas = new Set();
+    for (const h of [...lista].sort((x, y) => String(x.envio).localeCompare(String(y.envio)))) {
+      const libre = fechasDelRango(baseR, persona?.fechas, h.fecha).find((f) => !ocupadas.has(f));
+      h.periodo = libre || "";
+      if (libre) ocupadas.add(libre);
+    }
+    return lista;
+  }
   // Con desfase: una evaluación hecha un día en que no le tocaba, después de que se habilitó un día atrasado,
   // se cuenta en ese día habilitado (el más antiguo primero).
   const hab = frecuencia === "programada" && soloElDia(asignacion) ? desfasesDe(asignacion, persona).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))) : [];
@@ -374,7 +388,33 @@ export function hechasEnAsignacion(asignacion, persona, evals, frecuencia) {
 }
 
 /** Programado al azar: por defecto solo se puede hacer el día que le toca (se desmarca en el plan común). */
-export const soloElDia = (a) => a?.soloDiaProgramado !== false;
+export const soloElDia = (a) => (a?.ejecutarEnRango ? false : a?.soloDiaProgramado !== false);
+
+const BASES_RANGO = ["semanal", "quincenal", "mensual"];
+/** Programado al azar con «ejecutar en cualquier día del rango»: devuelve la base (semanal/quincenal/mensual) o "". */
+export const baseDeRango = (a, p) => (a?.ejecutarEnRango && (p?.frecuencia || "") === "programada" && BASES_RANGO.includes(p?.base || "semanal") ? p?.base || "semanal" : "");
+
+const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Límites reales [desde, hasta] (AAAA-MM-DD) del periodo (semana de lunes a domingo, quincena o mes) que contiene la fecha. */
+export function limitesDelPeriodo(base, fechaISO) {
+  const d = fechaLocal(fechaISO);
+  if (!d) return ["", ""];
+  const a = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  if (base === "semanal") {
+    const dow = (d.getDay() + 6) % 7;
+    const i = new Date(a, d.getMonth(), d.getDate() - dow);
+    const f = new Date(a, d.getMonth(), d.getDate() - dow + 6);
+    return [isoDe(i), isoDe(f)];
+  }
+  if (base === "quincenal") return d.getDate() <= 15 ? [`${a}-${m}-01`, `${a}-${m}-15`] : [`${a}-${m}-16`, isoDe(new Date(a, d.getMonth() + 1, 0))];
+  return [`${a}-${m}-01`, isoDe(new Date(a, d.getMonth() + 1, 0))];
+}
+/** Las fechas programadas de la persona que caen en el mismo periodo (según su base) que `fechaISO`. */
+export const fechasDelRango = (base, fechas, fechaISO) => {
+  const [d1, d2] = limitesDelPeriodo(base, fechaISO);
+  return [...new Set(fechas || [])].sort().filter((f) => f >= d1 && f <= d2);
+};
 
 /** Lo que le toca a la persona ahora mismo, asignación por asignación (periodo vigente). */
 export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()) {
@@ -382,7 +422,8 @@ export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()
     .map((a) => {
       const p = a.personas.find((x) => esLaPersona(x, usuario));
       const frecuencia = p.frecuencia || "semanal";
-      const cantidad = frecuencia === "programada" ? 1 : Math.max(1, Number(p.cantidad) || 1);
+      const baseRango = baseDeRango(a, p);
+      const cantidad = frecuencia === "programada" ? (baseRango ? Math.max(1, fechasDelRango(baseRango, p.fechas, hoyLocalISO(ahora)).length) : 1) : Math.max(1, Number(p.cantidad) || 1);
       const desde = desdeDelTramo(a, p);
       const hechas = hechasEnAsignacion(a, p, evals, frecuencia);
       let periodo = periodoVigente(frecuencia, ahora, p.fechas, soloElDia(a));
@@ -394,12 +435,18 @@ export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()
       }
       // Programada: empieza con su primera fecha; "proxima" es la siguiente fecha que le toca.
       const estricto = frecuencia === "programada" && soloElDia(a);
-      const empezo = frecuencia === "programada" ? (estricto ? !!periodo : !!periodoVigente("programada", ahora, p.fechas)) : !desde || (fechaLocal(desde) || ahora) <= ahora;
+      const empezo = baseRango ? fechasDelRango(baseRango, p.fechas, hoyLocalISO(ahora)).length > 0 : frecuencia === "programada" ? (estricto ? !!periodo : !!periodoVigente("programada", ahora, p.fechas)) : !desde || (fechaLocal(desde) || ahora) <= ahora;
       const proxima = frecuencia === "programada" ? [...(p.fechas || [])].sort().find((f) => f > hoyLocalISO(ahora)) || "" : "";
       const hasta = frecuencia === "unica" ? p.hasta || "" : "";
+      // Ejecutar en el rango: le toca (cantidad = fechas sorteadas del periodo) cualquier día entre el inicio y el fin del periodo.
+      const baseR = baseDeRango(a, p);
+      const hoyISO = hoyLocalISO(ahora);
+      const fechasR = baseR ? fechasDelRango(baseR, p.fechas, hoyISO) : [];
+      const [rangoDesde, rangoHasta] = baseR ? limitesDelPeriodo(baseR, hoyISO) : ["", ""];
       const enPeriodo =
         frecuencia === "unica"
           ? hasta ? hechas.filter((h) => dentroDelPlazo(h.fecha, desde, hasta)).length : hechas.length
+          : baseR ? hechas.filter((h) => fechasR.includes(h.periodo)).length
           : hechas.filter((h) => h.periodo === periodo).length;
       const plazoTerminado = !!hasta && hoyLocalISO(ahora) > hasta;
       const completa = enPeriodo >= cantidad;
@@ -413,6 +460,9 @@ export function agendaDePersona(asignaciones, usuario, evals, ahora = new Date()
         fechaProgramada: frecuencia === "programada" ? periodo : "",
         conDesfase,
         soloDiaProgramado: estricto,
+        enRango: !!baseRango,
+        rangoDesde,
+        rangoHasta,
         // Estricto: hoy no le toca (no se puede hacer hasta su próxima fecha).
         bloqueadaHoy: estricto && !periodo,
         proxima,
@@ -548,7 +598,7 @@ export function propuestasDesdeModeloAnterior(formularios, asignaciones, planes 
 export const estaActiva = (a) => a?.activa !== false;
 export const soloActivas = (asignaciones) => (asignaciones || []).filter(estaActiva);
 
-const CAMPOS_CONFIG = ["personas", "formularioId", "formularioNombre", "reunionId", "reunionNombre", "lideres", "area", "campoAsignacion", "soloDiaProgramado"];
+const CAMPOS_CONFIG = ["personas", "formularioId", "formularioNombre", "reunionId", "reunionNombre", "lideres", "area", "campoAsignacion", "soloDiaProgramado", "ejecutarEnRango"];
 
 /** Los tramos de una asignación como asignaciones "virtuales" con su ventana de control (_desde, _hasta). */
 export function tramosDe(a) {
@@ -593,7 +643,7 @@ export function celdaConHistorial(a, persona, evals, anio, mes, ahora = new Date
       d.setDate(d.getDate() - 1);
       hasta = hoyLocalISO(d);
     }
-    const c = celdaDelMes(frecuencia, cantidad, desdeDelTramo(t, p), hechas, anio, mes, ahora, hasta, t._hasta, p.fechas, soloElDia(t), rango, exceptuadas);
+    const c = celdaDelMes(frecuencia, cantidad, desdeDelTramo(t, p), hechas, anio, mes, ahora, hasta, t._hasta, p.fechas, soloElDia(t), rango, exceptuadas, baseDeRango(t, { ...p, frecuencia }));
     total.hechas += c.hechas;
     total.reales += c.reales;
     total.exigido += c.exigido;

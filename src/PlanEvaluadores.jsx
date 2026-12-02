@@ -762,10 +762,19 @@ function EditorAsignacion({ inicial, formularios, reuniones, directorio, onCance
           )}
           {hayProgramados && (
             <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 10, fontSize: 13.5, cursor: "pointer", background: "#fff", border: "1px solid #D3D1C7", borderRadius: 10, padding: "8px 10px" }}>
-              <input type="checkbox" checked={a.soloDiaProgramado !== false} onChange={(e) => cambiar({ soloDiaProgramado: e.target.checked })} style={{ marginTop: 3, flexShrink: 0 }} />
+              <input type="checkbox" checked={a.soloDiaProgramado !== false && !a.ejecutarEnRango} disabled={!!a.ejecutarEnRango} onChange={(e) => cambiar({ soloDiaProgramado: e.target.checked })} style={{ marginTop: 3, flexShrink: 0 }} />
               <span>
                 <b>Solo se puede hacer el día que le toca</b>
                 <span style={{ display: "block", fontSize: 12, color: "var(--texto-suave)" }}>Los otros días el botón para ejecutar queda bloqueado, y solo cuenta la evaluación hecha ese mismo día. Si no la hace, queda como no cumplida.</span>
+              </span>
+            </label>
+          )}
+          {hayProgramados && (
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13.5, cursor: "pointer", background: "#fff", border: "1px solid #D3D1C7", borderRadius: 10, padding: "8px 10px" }}>
+              <input type="checkbox" checked={!!a.ejecutarEnRango} onChange={(e) => cambiar({ ejecutarEnRango: e.target.checked })} style={{ marginTop: 3, flexShrink: 0 }} />
+              <span>
+                <b>Ejecutar cualquier día del rango</b>
+                <span style={{ display: "block", fontSize: 12, color: "var(--texto-suave)" }}>Para el azar por semana, quincena o mes: el estándar sorteado se puede evaluar cualquier día de ese periodo (ej. 01-12 → 15-12), no solo el día sorteado. Vence al terminar el periodo.</span>
               </span>
             </label>
           )}

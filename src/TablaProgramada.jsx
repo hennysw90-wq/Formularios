@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { estaActiva, hoyLocalISO } from "./asignaciones.js";
-import { cumplimientoDeFilas, ddmmaaaa, descargarExcel, ETIQUETA_FILA, filasDeTabla } from "./tablaProgramacion.js";
+import { useListados } from "./listados.js";
+import { crearEstandarDe, cumplimientoDeFilas, ddmmaaaa, descargarExcel, ETIQUETA_FILA, filasDeTabla } from "./tablaProgramacion.js";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const btn = { border: "1px solid var(--borde, #D3D1C7)", background: "#fff", borderRadius: 8, padding: "6px 11px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
@@ -18,6 +19,7 @@ const td = { padding: "8px 12px", fontSize: 13.5, borderBottom: "1px solid #EEEC
 /** Tabla del mes con lo que le toca a cada evaluador en TODOS los formularios (o el elegido): bajable a Excel. */
 export default function TablaProgramada({ asignaciones, evals, formPorId }) {
   const hoy = hoyLocalISO();
+  const listados = useListados();
   const [mes, setMes] = useState(hoy.slice(0, 7));
   const [formulario, setFormulario] = useState("");
   const [persona, setPersona] = useState("");
@@ -29,7 +31,7 @@ export default function TablaProgramada({ asignaciones, evals, formPorId }) {
   const nombreForm = (a) => a.formularioNombre || formPorId?.get(a.formularioId)?.nombre || "";
   const formularios = useMemo(() => [...new Map(activas.map((a) => [a.formularioId, nombreForm(a)])).entries()].sort((x, y) => String(x[1]).localeCompare(String(y[1]), "es")), [activas]); // eslint-disable-line react-hooks/exhaustive-deps
   const delFormulario = activas.filter((a) => !formulario || a.formularioId === formulario);
-  const todas = useMemo(() => filasDeTabla(delFormulario, evals || [], mes, hoy, nombreForm), [delFormulario, evals, mes, hoy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const todas = useMemo(() => filasDeTabla(delFormulario, evals || [], mes, hoy, nombreForm, crearEstandarDe((a) => formPorId?.get(a.formularioId), listados)), [delFormulario, evals, mes, hoy, listados, formPorId]); // eslint-disable-line react-hooks/exhaustive-deps
   const personas = useMemo(() => [...new Set(todas.map((f) => f.nombre))].sort((x, y) => String(x).localeCompare(String(y), "es")), [todas]);
   const filas = todas.filter((f) => (!persona || f.nombre === persona) && (!estado || f.estado === estado));
   const cumpl = cumplimientoDeFilas(filas);
@@ -89,17 +91,19 @@ export default function TablaProgramada({ asignaciones, evals, formPorId }) {
 
 /** Solo la tabla (Nombre · Día · Detalle · Rango de fechas para ejecutar · Cumplimiento). */
 export function TablaFilas({ filas }) {
+  const conEstandar = filas.some((f) => f.estandar);
   return (
     <>
       {filas.length === 0 ? (
         <p style={{ fontSize: 14, color: "var(--texto-suave)" }}>No hay evaluaciones programadas para este mes con estos filtros.</p>
       ) : (
         <div style={{ overflow: "auto", maxHeight: "68vh", border: "1px solid #E2DFD6", borderRadius: 10, background: "#fff" }}>
-          <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "100%", minWidth: 760 }}>
+          <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "100%", minWidth: 820 }}>
             <thead>
               <tr>
                 <th style={th}>Nombre</th>
                 <th style={th}>Día</th>
+                {conEstandar && <th style={th}>Estándar</th>}
                 <th style={th}>Detalle</th>
                 <th style={th}>Rango de fechas para ejecutar</th>
                 <th style={th}>Cumplimiento</th>
@@ -113,6 +117,7 @@ export function TablaFilas({ filas }) {
                   <tr key={i} style={{ background: i % 2 ? "#FBFAF7" : "#fff" }}>
                     <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{f.nombre}</td>
                     <td style={{ ...td, textTransform: "capitalize", whiteSpace: "nowrap" }}>{f.dia}</td>
+                    {conEstandar && <td style={{ ...td, fontWeight: 700 }}>{f.estandar || "—"}</td>}
                     <td style={td}>{f.detalle}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>{rango}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>
